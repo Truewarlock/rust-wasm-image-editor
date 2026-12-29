@@ -19,6 +19,8 @@ export interface Site {
   requests: string[];
   /** Serves these instead of the built file. */
   overrides: Map<string, string | Buffer>;
+  /** Paths served without the `_headers` rules, to check that a test can fail. */
+  unprotected: Set<string>;
   close(): Promise<void>;
 }
 
@@ -42,11 +44,12 @@ export async function serveSite(): Promise<Site> {
   const rules = await readFile(`${dist}_headers`, 'utf8');
   const requests: string[] = [];
   const overrides: Site['overrides'] = new Map();
+  const unprotected = new Set<string>();
   const server = createServer(async (request, response) => {
     let path = new URL(request.url ?? '/', 'http://localhost').pathname;
     requests.push(path);
     if (path === '/') path = '/index.html';
-    const headers = headersFor(rules, path);
+    const headers = unprotected.has(path) ? {} : headersFor(rules, path);
     try {
       if (path.includes('..') || path === '/_headers') throw new Error('not served');
       const body = overrides.get(path) ?? (await readFile(dist + path.slice(1)));
@@ -61,6 +64,7 @@ export async function serveSite(): Promise<Site> {
     url: `http://localhost:${(server.address() as AddressInfo).port}/`,
     requests,
     overrides,
+    unprotected,
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve());

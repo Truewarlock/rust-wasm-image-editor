@@ -7,12 +7,14 @@
     <meta name="description" content="Crop, adjust and redact photos in your browser. Images stay on your device." />
     <title>Image editor</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/app.webmanifest" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <header class="bar">
       <h1>Image editor</h1>
-      <button type="button" id="open" disabled>Open image</button>
+      <!-- autocomplete="off": Firefox would otherwise restore the enabled state on reload, before the editor is ready. -->
+      <button type="button" id="open" autocomplete="off" disabled>Open image</button>
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden />
       <span id="file-name" class="file-name"></span>
       <div class="bar-actions" id="actions" hidden>
@@ -32,7 +34,7 @@
     <main id="main">
       <section id="welcome" class="welcome" aria-label="Open an image">
         <p class="lead">Drop a photo here, paste one, or choose a file.</p>
-        <button type="button" id="open-large" class="primary" disabled>Choose a file</button>
+        <button type="button" id="open-large" class="primary" autocomplete="off" disabled>Choose a file</button>
         <p>Your images stay on this device.</p>
         <p class="quiet">JPEG, PNG or WebP, up to 50 megapixels.</p>
       </section>

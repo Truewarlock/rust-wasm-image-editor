@@ -1,0 +1,10 @@
+{
+  "name": "Image editor",
+  "short_name": "Image editor",
+  "description": "Crop, adjust and redact photos in your browser. Images stay on your device.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141517",
+  "theme_color": "#1f2124",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

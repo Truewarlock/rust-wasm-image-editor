@@ -6,7 +6,7 @@
 | 2. Operations | done |
 | 3. WebAssembly and worker | done |
 | 4. Interface | done |
-| 5. Privacy and offline | not started |
+| 5. Privacy and offline | done |
 | 6. Large files and accessibility | not started |
 | 7. Delivery | not started |
 
@@ -41,6 +41,12 @@
 - `make verify`: pass, including 36 of 36 browser tests (12 tests in Chromium 161, Firefox 162 and WebKit 27.2 as shipped with Playwright).
 - Exported PNGs decoded by the browser match the canvas exactly.
 
+### Phase 5
+- `make verify`: pass. After it, `npm --prefix web run e2e` passed three times in a row: 60 of 60 each time.
+- Earlier attempts at three in a row failed. The causes were two races in the tests, one message from Playwright's own Firefox driver (now ignored by its source), and two real bugs, both fixed:
+  - Starting a worker makes Firefox check for a new `sw.js`, so opening an image caused a request. Now `/sw.js` has a long cache lifetime and only page load asks the server.
+  - After a reload, Firefox restored the enabled state of the open buttons before the editor was ready, and a file chosen then was lost.
+
 ## Decisions and deviations
 
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
@@ -63,6 +69,9 @@
 - If a file can't be opened, the previous image is opened again with its edits.
 - Opening another image asks first when there are unexported edits.
 - Rectangles can also be set with number fields, because WCAG 2.2 asks for an alternative to dragging.
+- `_headers` (Cloudflare Pages and Netlify format) is the only source of the response headers. The test server applies the same file.
+- Known limitation: browsers ignore the HTTP cache for `sw.js` when their last check was over 24 hours ago. If a page stays open that long, opening an image can make the browser check `/sw.js` once. The request holds nothing about the image.
+- The console shows a failed `/sw.js` load if the page is opened while the site can't be reached and the browser believes it is online.
 
 ## Open questions
 

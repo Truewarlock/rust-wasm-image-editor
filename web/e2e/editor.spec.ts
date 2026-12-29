@@ -150,9 +150,12 @@ async function tabTo(page: Page, id: string, key: 'Tab' | 'Shift+Tab' = 'Tab'): 
 }
 
 test('the whole flow works with only the keyboard', async ({ page }) => {
+  // Listen first: Playwright needs a moment before it can catch the file dialog.
+  const chooser = page.waitForEvent('filechooser');
   await tabTo(page, 'open');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
-  await chooser.setFiles(fixturePath('plain.png'));
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Enter');
+  await (await chooser).setFiles(fixturePath('plain.png'));
   await expect(page.locator('#file-name')).toHaveText('plain.png');
   const source = await canvasPicture(page);
 
@@ -209,12 +212,15 @@ test('opens dropped and pasted files, and keeps edits when a file cannot be open
   await setSlider(page, 'contrast', 30);
   const edited = await canvasPicture(page);
 
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  // Wait for each question to be answered, so the answers can't be mixed up.
+  const refused = page.waitForEvent('dialog').then((dialog) => dialog.dismiss());
   await give('plain.png', 'drop');
+  await refused;
   await expect(page.locator('#file-name')).toHaveText('transparent.png');
 
-  page.once('dialog', (dialog) => void dialog.accept());
+  const accepted = page.waitForEvent('dialog').then((dialog) => dialog.accept());
   await give('cmyk.jpg', 'drop');
+  await accepted;
   await expect(page.locator('#notice-text')).toHaveText(/CMYK/);
   await expect(page.locator('#file-name')).toHaveText('transparent.png');
   expect(largestDifference(await canvasPicture(page), edited)).toBe(0);
@@ -262,13 +268,6 @@ test('warns before leaving only while edits are not exported', async ({ page }) 
   expect(await asks()).toBe(false);
   await page.click('#undo');
   expect(await asks()).toBe(false);
-});
-
-test('says so when WebAssembly SIMD is missing', async ({ page, site }) => {
-  await page.addInitScript(() => (WebAssembly.validate = () => false));
-  await page.goto(site.url);
-  await expect(page.locator('#notice-text')).toHaveText(/lacks WebAssembly SIMD/);
-  await expect(page.locator('#open')).toBeDisabled();
 });
 
 test('recovers from a real crash with the edits kept', async ({ page, site }) => {

@@ -21,3 +21,20 @@ if (typeof WebAssembly !== 'object' || !WebAssembly.validate(SIMD_MODULE)) {
     fail('The image editor could not start. Reload the page to try again.');
   }
 }
+
+/**
+ * Browsers look for a new service worker whenever a page starts a worker, and opening an image does
+ * that. Opening must not cause a request, so /sw.js has a long cache lifetime, those checks are
+ * answered from the cache, and only this function, during page load, asks the server.
+ */
+async function enableOfflineUse(): Promise<void> {
+  const registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'all' });
+  if (!navigator.serviceWorker.controller || !navigator.onLine) return;
+  await fetch('/sw.js', { cache: 'reload' });
+  await registration.update();
+}
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Fails when offline or not allowed. The editor works either way.
+  enableOfflineUse().catch(() => {});
+}

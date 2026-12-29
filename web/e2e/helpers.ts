@@ -17,8 +17,12 @@ export const test = base.extend<{ site: Site; problems: string[] }>({
   problems: [
     async ({ page }, use) => {
       const problems: string[] = [];
-      page.on('pageerror', (error) => problems.push(String(error)));
+      page.on('pageerror', (error) => {
+        if (!`${error}${error.stack}`.includes('chrome://juggler/')) problems.push(String(error));
+      });
       page.on('console', (message) => {
+        // Playwright's own Firefox driver, when a navigation interrupts a starting worker.
+        if (message.text().includes('chrome://juggler/')) return;
         if (message.type() === 'error' || /content security policy/i.test(message.text())) problems.push(message.text());
       });
       await use(problems);
