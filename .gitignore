@@ -5,3 +5,5 @@ web/src/wasm/
 web/test-results/
 web/playwright-report/
 .claude/settings.local.json
+web/e2e/crash-wasm/
+web/e2e/.photos/

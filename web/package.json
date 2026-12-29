@@ -9,7 +9,8 @@
     "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "bench": "node e2e/bench.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

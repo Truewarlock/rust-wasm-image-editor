@@ -5,7 +5,6 @@ use crate::error::{EngineError, Result};
 
 /// Fractions of the image, from 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -14,7 +13,6 @@ pub struct Rect {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Size {
     pub width: u32,
     pub height: u32,
@@ -22,7 +20,7 @@ pub struct Size {
 
 /// Every edit the user has made. The default changes nothing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct EditState {
     pub quarter_turns: u8,
     pub flip_h: bool,

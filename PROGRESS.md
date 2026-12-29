@@ -4,7 +4,7 @@
 |---|---|
 | 1. Decode and encode | done |
 | 2. Operations | done |
-| 3. WebAssembly and worker | not started |
+| 3. WebAssembly and worker | done |
 | 4. Interface | not started |
 | 5. Privacy and offline | not started |
 | 6. Large files and accessibility | not started |
@@ -23,6 +23,20 @@
 - Box blur against a true Gaussian, mean difference: 0.26 levels at sigma 5, 0.36 at sigma 20, 0.80 at sigma 50.
 - Property tests: 1,000 cases each. Random pixels under redactions give byte-identical PNG and JPEG exports.
 
+### Phase 3
+- `make verify`: pass. The crash test uses a real WebAssembly trap.
+- WebAssembly file: 1,146,335 bytes, 452,938 bytes gzipped (budget 1.5 MB).
+- `npm --prefix web run bench`, 12-megapixel JPEG (4000 x 3000, 2.5 MB), Intel Core i9-9900K, Windows 10, Chromium 161. Times are seen from the main thread:
+
+| Step | Median |
+|---|---|
+| Open and decode | 141 ms |
+| First preview, including the 1600 px copy | 97 ms (one run) |
+| Preview, colour only (budget 100 ms) | 28 ms |
+| Preview, blur 40 and sharpen 50 | 287 ms |
+| Export JPEG, quality 90, with colour edits | 532 ms |
+| Export PNG, with colour edits | 416 ms |
+
 ## Decisions and deviations
 
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
@@ -36,6 +50,10 @@
 - Redactions are solid black.
 - Sharpening keeps alpha unchanged. Blur also blurs alpha.
 - Previews of a heavily cropped image are smaller than 1600 px, because they come from the reduced copy.
+- The main thread compiles the WebAssembly once and gives the compiled module to each worker, so a new worker doesn't fetch it again.
+- The crash tests use a second build of the engine with the `crash-test` feature, which panics at exposure 1.25. It goes to `web/e2e/crash-wasm` and is never part of the product build. Both builds have identical JavaScript glue.
+- Unit tests of the client run the real handler and WebAssembly on Node worker threads.
+- Properties of the edit state that Rust doesn't know are ignored, not rejected.
 
 ## Open questions
 

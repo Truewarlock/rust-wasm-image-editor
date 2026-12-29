@@ -7,6 +7,10 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# Makes exposure 1.25 panic, for the crash recovery tests only.
+crash-test = []
+
 [dependencies]
 engine = { path = "../engine" }
 wasm-bindgen = "0.2.131"

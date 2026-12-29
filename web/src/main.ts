@@ -1,3 +1,3 @@
-import init from './wasm/engine_wasm.js';
+import { startEngine } from './engine';
 
-await init();
+await startEngine();

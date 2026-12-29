@@ -17,9 +17,8 @@ pub struct PreviewSource {
 
 impl PreviewSource {
     pub fn new(original: &Pixels, max_edge: u32) -> Result<Self> {
-        let max_edge = max_edge.max(1);
         let full = (original.width, original.height);
-        let (width, height) = fit(full, max_edge);
+        let (width, height) = fit(full, max_edge.max(1));
         Ok(Self { pixels: resize::resize(original, width, height)?, max_edge, full })
     }
 

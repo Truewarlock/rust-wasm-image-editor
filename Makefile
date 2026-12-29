@@ -1,12 +1,12 @@
 # On Windows, run this from Git Bash.
-.PHONY: verify checks web-checks fmt clippy test-rust wasm typecheck test-web build-web
+.PHONY: verify checks web-checks fmt clippy test-rust wasm wasm-crash typecheck test-web build-web
 
 # Every check runs every time; checks that don't depend on each other run side by side.
 verify:
-	$(MAKE) -j4 --output-sync=target checks
+	$(MAKE) -j5 --output-sync=target checks
 	$(MAKE) -j3 --output-sync=target web-checks
 
-checks: fmt clippy test-rust wasm
+checks: fmt clippy test-rust wasm wasm-crash
 web-checks: typecheck test-web build-web
 
 fmt:
@@ -20,6 +20,10 @@ test-rust:
 	cargo test --workspace --release
 wasm:
 	./scripts/build-wasm.sh
+# The same engine with a deliberate panic, for the crash recovery tests. Never shipped.
+wasm-crash: export CARGO_TARGET_DIR = target/crash
+wasm-crash:
+	./scripts/build-wasm.sh web/e2e/crash-wasm --features crash-test
 typecheck:
 	npm --prefix web run typecheck
 test-web:
