@@ -8,7 +8,7 @@
 | 4. Interface | done |
 | 5. Privacy and offline | done |
 | 6. Large files and accessibility | done |
-| 7. Delivery | not started |
+| 7. Delivery | done |
 
 ## Gate results
 
@@ -50,10 +50,15 @@
 ### Phase 6
 - `make verify`: pass.
 - 50 megapixels (8660 x 5773 JPEG) in Chromium: 371 MB of WebAssembly memory after opening, **971 MB at peak** while exporting with a turn, a redaction, colour, blur and sharpen. That JPEG export took 11.2 s.
-- Main thread blocked for at most 19 ms during 12- and 50-megapixel exports (limit 100 ms).
-- 20 different 12-megapixel images in a row: the page's process stayed between 144 and 148 MB.
+- Main thread blocked for at most 21 ms over all runs during 12- and 50-megapixel exports (limit 100 ms).
+- 20 different 12-megapixel images in a row: the page's process stayed between 144 and 148 MB (149 to 154 MB in the clean clone).
 - `axe`: no serious or critical issues on any screen, wide and narrow, in all three browsers.
 - The 50-megapixel limit was only tested in Chromium, as the plan asks. Firefox and Safari are untested at that size.
+
+### Phase 7
+- Followed the README in a fresh clone: install, build and `make verify` pass. The browser tests include the full flow on the production build.
+- In the same clone, `npm --prefix web run e2e` passed three times in a row (70 passed, 2 skipped each time: finger dragging in Firefox and WebKit) and the benchmark was within budget.
+- The clone used the Rust toolchain, `wasm-bindgen` tool, download caches and Playwright browsers already on the machine.
 
 ## Decisions and deviations
 
@@ -83,6 +88,8 @@
 - The large-file tests run in Chromium, one at a time after all other browser tests, because they need a lot of memory and measure time.
 - Dragging with a finger is tested in Chromium only; Playwright can't do it in the other browsers.
 
+- `make verify` builds and runs everything on Windows (Git Bash). The GitHub Actions workflow runs the same command on Linux, but it has not run yet, because nothing has been pushed.
+
 ## Open questions
 
-None.
+- Which host and domain will be used? Nothing is deployed, so the headers have only been checked with the test server.

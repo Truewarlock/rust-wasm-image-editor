@@ -8,9 +8,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
-    "preview": "vite preview",
+    "serve": "node e2e/serve.ts",
     "e2e": "playwright test",
-    "bench": "node e2e/bench.mjs"
+    "bench": "node e2e/bench.mjs",
+    "screenshot": "node e2e/screenshot.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

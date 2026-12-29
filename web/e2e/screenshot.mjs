@@ -1,0 +1,29 @@
+// Updates the picture in the README from the production build. Usage: npm --prefix web run screenshot
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import { photoPath } from './photos.ts';
+import { serveSite } from './server.ts';
+
+const site = await serveSite();
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(site.url);
+  await page.locator('#open:enabled').waitFor();
+  await page.setInputFiles('#file', photoPath(4000, 3000, 3));
+  await page.locator('#panel').waitFor();
+  await page.locator('#saturation').fill('-55');
+  await page.click('#tool-redact');
+  await page.click('#redact-add');
+  await page.click('#tool-crop');
+  await page.selectOption('#aspect', '4:3');
+  await page.locator('.box').focus();
+  for (let i = 0; i < 15; i++) await page.keyboard.press('Shift+ArrowLeft');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
+  await page.locator('#stage:not([aria-busy])').waitFor();
+  await page.screenshot({ path: fileURLToPath(new URL('../../docs/screenshot.png', import.meta.url)) });
+} finally {
+  await browser.close();
+  await site.close();
+}

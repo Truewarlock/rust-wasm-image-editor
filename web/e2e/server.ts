@@ -39,8 +39,8 @@ export function headersFor(rules: string, path: string): Record<string, string> 
   return headers;
 }
 
-/** Serves the production build on its own port, so every test has its own origin. */
-export async function serveSite(): Promise<Site> {
+/** Serves the production build. Without a port it picks a free one, so every test has its own origin. */
+export async function serveSite(port = 0): Promise<Site> {
   const rules = await readFile(`${dist}_headers`, 'utf8');
   const requests: string[] = [];
   const overrides: Site['overrides'] = new Map();
@@ -59,7 +59,7 @@ export async function serveSite(): Promise<Site> {
       response.writeHead(404, headers).end();
     }
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return {
     url: `http://localhost:${(server.address() as AddressInfo).port}/`,
     requests,
