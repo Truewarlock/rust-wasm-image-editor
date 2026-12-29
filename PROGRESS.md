@@ -7,7 +7,7 @@
 | 3. WebAssembly and worker | done |
 | 4. Interface | done |
 | 5. Privacy and offline | done |
-| 6. Large files and accessibility | not started |
+| 6. Large files and accessibility | done |
 | 7. Delivery | not started |
 
 ## Gate results
@@ -47,6 +47,14 @@
   - Starting a worker makes Firefox check for a new `sw.js`, so opening an image caused a request. Now `/sw.js` has a long cache lifetime and only page load asks the server.
   - After a reload, Firefox restored the enabled state of the open buttons before the editor was ready, and a file chosen then was lost.
 
+### Phase 6
+- `make verify`: pass.
+- 50 megapixels (8660 x 5773 JPEG) in Chromium: 371 MB of WebAssembly memory after opening, **971 MB at peak** while exporting with a turn, a redaction, colour, blur and sharpen. That JPEG export took 11.2 s.
+- Main thread blocked for at most 19 ms during 12- and 50-megapixel exports (limit 100 ms).
+- 20 different 12-megapixel images in a row: the page's process stayed between 144 and 148 MB.
+- `axe`: no serious or critical issues on any screen, wide and narrow, in all three browsers.
+- The 50-megapixel limit was only tested in Chromium, as the plan asks. Firefox and Safari are untested at that size.
+
 ## Decisions and deviations
 
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
@@ -72,6 +80,8 @@
 - `_headers` (Cloudflare Pages and Netlify format) is the only source of the response headers. The test server applies the same file.
 - Known limitation: browsers ignore the HTTP cache for `sw.js` when their last check was over 24 hours ago. If a page stays open that long, opening an image can make the browser check `/sw.js` once. The request holds nothing about the image.
 - The console shows a failed `/sw.js` load if the page is opened while the site can't be reached and the browser believes it is online.
+- The large-file tests run in Chromium, one at a time after all other browser tests, because they need a lot of memory and measure time.
+- Dragging with a finger is tested in Chromium only; Playwright can't do it in the other browsers.
 
 ## Open questions
 

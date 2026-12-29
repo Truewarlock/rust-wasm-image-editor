@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, type Page } from '@playwright/test';
@@ -32,21 +30,9 @@ export const test = base.extend<{ site: Site; problems: string[] }>({
   ],
 });
 export { expect };
+export { photoPath } from './photos';
 
 export const fixturePath = (name: string) => `${root}fixtures/files/${name}`;
-
-/** Makes a large photo once. Kept outside the repository's history. */
-export function photoPath(width: number, height: number, seed: number): string {
-  const folder = `${root}web/e2e/.photos`;
-  const path = `${folder}/${width}x${height}-${seed}.jpg`;
-  if (!existsSync(path)) {
-    mkdirSync(folder, { recursive: true });
-    const temporary = `${path}.${process.pid}`;
-    execFileSync('cargo', ['run', '--release', '-q', '--example', 'make_photo', '--', temporary, `${width}`, `${height}`, `${seed}`], { cwd: root });
-    renameSync(temporary, path);
-  }
-  return path;
-}
 
 export async function start(page: Page, site: Site): Promise<void> {
   await page.goto(site.url);

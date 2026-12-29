@@ -299,3 +299,30 @@ test('controls move below the picture on narrow screens', async ({ page }) => {
   expect(panel.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  test('a redaction can be drawn and moved with a finger', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Playwright can only drag a finger through Chromium');
+    await openFile(page, fixturePath('plain.png'));
+    await page.click('#tool-redact');
+    const session = await page.context().newCDPSession(page);
+    const area = (await page.locator('#overlay').boundingBox())!;
+    const drag = async (from: [number, number], to: [number, number]) => {
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: points.map(([x, y]) => ({ x: area.x + x * area.width, y: area.y + y * area.height })),
+        });
+      await send('touchStart', [from]);
+      for (let i = 1; i <= 5; i++) await send('touchMove', [[from[0] + ((to[0] - from[0]) * i) / 5, from[1] + ((to[1] - from[1]) * i) / 5]]);
+      await send('touchEnd', []);
+    };
+    await drag([0.2, 0.2], [0.4, 0.5]);
+    await expect(page.locator('.box')).toHaveAttribute('aria-label', /left 20%, top 20%, width 20%, height 30%/);
+    await drag([0.3, 0.3], [0.6, 0.4]);
+    await expect(page.locator('.box')).toHaveAttribute('aria-label', /left 50%, top 30%, width 20%, height 30%/);
+    await page.click('#undo');
+    await expect(page.locator('.box')).toHaveAttribute('aria-label', /left 20%, top 20%/);
+  });
+});
