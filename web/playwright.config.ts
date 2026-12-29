@@ -12,7 +12,8 @@ export default defineConfig({
   workers: process.env['CI'] ? 2 : 6,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: 'list',
+  // On GitHub, failures also show up as annotations on the run.
+  reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: { viewport: { width: 1280, height: 800 } },
   projects: [
     { name: 'chromium', testIgnore: LARGE, use: { ...devices['Desktop Chrome'] } },

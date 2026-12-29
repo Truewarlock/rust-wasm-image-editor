@@ -1,5 +1,7 @@
 # Image editor
 
+[![verify](https://github.com/Truewarlock/rust-wasm-image-editor/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Truewarlock/rust-wasm-image-editor/actions/workflows/verify.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Crop, adjust and redact photos in the browser. Rust, compiled to WebAssembly, opens, edits and exports the images in a Web Worker. **Images never leave your device.**
 
 ![The editor with a crop area and a redaction box on a generated test picture](docs/screenshot.png)
@@ -97,3 +99,7 @@ Publish `web/dist` on a static host that supports custom response headers. The b
 The headers are part of the privacy design, so **GitHub Pages is not suitable: it can't set them**. On another host, copy the rules from [`web/public/_headers`](web/public/_headers) to its configuration, including the `Cache-Control` rules, and make sure `.wasm` files are sent as `application/wasm`.
 
 The site must be at the root of its domain and use HTTPS.
+
+## License
+
+[MIT](LICENSE)

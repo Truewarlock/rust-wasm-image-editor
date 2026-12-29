@@ -88,7 +88,7 @@
 - The large-file tests run in Chromium, one at a time after all other browser tests, because they need a lot of memory and measure time.
 - Dragging with a finger is tested in Chromium only; Playwright can't do it in the other browsers.
 
-- `make verify` builds and runs everything on Windows (Git Bash). The GitHub Actions workflow runs the same command on Linux, but it has not run yet, because nothing has been pushed.
+- Development happens on Windows (Git Bash); GitHub Actions runs `make verify` on Linux. The first run there failed because `scripts/build-wasm.sh` was committed without its executable flag, which Windows doesn't show.
 
 ## Open questions
 
