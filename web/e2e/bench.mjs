@@ -8,7 +8,7 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
 const web = fileURLToPath(new URL('..', import.meta.url));
-const photo = `${web}e2e/.photos/12mp-1.jpg`;
+const photo = `${web}e2e/.photos/4000x3000-1.jpg`;
 if (!existsSync(photo)) {
   mkdirSync(`${web}e2e/.photos`, { recursive: true });
   execFileSync('cargo', ['run', '--release', '-q', '--example', 'make_photo', '--', photo, '4000', '3000', '1'], { cwd: `${web}..`, stdio: 'inherit' });

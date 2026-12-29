@@ -5,7 +5,7 @@
 | 1. Decode and encode | done |
 | 2. Operations | done |
 | 3. WebAssembly and worker | done |
-| 4. Interface | not started |
+| 4. Interface | done |
 | 5. Privacy and offline | not started |
 | 6. Large files and accessibility | not started |
 | 7. Delivery | not started |
@@ -37,6 +37,10 @@
 | Export JPEG, quality 90, with colour edits | 532 ms |
 | Export PNG, with colour edits | 416 ms |
 
+### Phase 4
+- `make verify`: pass, including 36 of 36 browser tests (12 tests in Chromium 161, Firefox 162 and WebKit 27.2 as shipped with Playwright).
+- Exported PNGs decoded by the browser match the canvas exactly.
+
 ## Decisions and deviations
 
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
@@ -54,6 +58,11 @@
 - The crash tests use a second build of the engine with the `crash-test` feature, which panics at exposure 1.25. It goes to `web/e2e/crash-wasm` and is never part of the product build. Both builds have identical JavaScript glue.
 - Unit tests of the client run the real handler and WebAssembly on Node worker threads.
 - Properties of the edit state that Rust doesn't know are ignored, not rejected.
+- While the crop or redaction tool is active, the canvas shows the whole picture without crop and resize.
+- With "Keep proportions" on, changing the crop also adjusts the chosen output height.
+- If a file can't be opened, the previous image is opened again with its edits.
+- Opening another image asks first when there are unexported edits.
+- Rectangles can also be set with number fields, because WCAG 2.2 asks for an alternative to dragging.
 
 ## Open questions
 

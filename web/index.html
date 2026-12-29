@@ -3,9 +3,141 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Crop, adjust and redact photos in your browser. Images stay on your device." />
     <title>Image editor</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <header class="bar">
+      <h1>Image editor</h1>
+      <button type="button" id="open" disabled>Open image</button>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden />
+      <span id="file-name" class="file-name"></span>
+      <div class="bar-actions" id="actions" hidden>
+        <button type="button" id="undo">Undo</button>
+        <button type="button" id="redo">Redo</button>
+        <button type="button" id="compare">Hold to compare</button>
+        <button type="button" id="export" class="primary">Export</button>
+      </div>
+    </header>
+
+    <div id="notice" class="notice" role="alert" hidden>
+      <span id="notice-text"></span>
+      <button type="button" id="reopen" hidden>Reopen image</button>
+      <button type="button" id="dismiss">Dismiss</button>
+    </div>
+
+    <main id="main">
+      <section id="welcome" class="welcome" aria-label="Open an image">
+        <p class="lead">Drop a photo here, paste one, or choose a file.</p>
+        <button type="button" id="open-large" class="primary" disabled>Choose a file</button>
+        <p>Your images stay on this device.</p>
+        <p class="quiet">JPEG, PNG or WebP, up to 50 megapixels.</p>
+      </section>
+
+      <section id="stage" class="stage" aria-label="Picture" hidden>
+        <div id="frame" class="frame">
+          <canvas id="canvas" role="img" aria-label="Preview of the edited image"></canvas>
+          <div id="overlay" class="overlay" hidden></div>
+        </div>
+      </section>
+
+      <aside id="panel" class="panel" aria-label="Editing controls" hidden>
+        <fieldset>
+          <legend>Turn and flip</legend>
+          <div class="grid">
+            <button type="button" id="rotate-left">Rotate left</button>
+            <button type="button" id="rotate-right">Rotate right</button>
+            <button type="button" id="flip-h">Flip horizontally</button>
+            <button type="button" id="flip-v">Flip vertically</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Crop and redact</legend>
+          <div class="grid">
+            <button type="button" id="tool-crop" aria-pressed="false">Crop</button>
+            <button type="button" id="tool-redact" aria-pressed="false">Redact</button>
+          </div>
+          <div id="crop-options" hidden>
+            <label class="row">Shape
+              <select id="aspect">
+                <option value="free">Free</option>
+                <option value="1:1">1:1</option>
+                <option value="4:3">4:3</option>
+                <option value="16:9">16:9</option>
+              </select>
+            </label>
+            <button type="button" id="crop-clear">Remove crop</button>
+          </div>
+          <div id="redact-options" hidden>
+            <p class="quiet">Drag on the picture to cover something, or add a box. Boxes are solid black in the exported file.</p>
+            <div class="grid">
+              <button type="button" id="redact-add">Add box</button>
+              <button type="button" id="redact-delete">Delete box</button>
+            </div>
+          </div>
+          <div id="rect-fields" hidden>
+            <p id="rect-title" class="quiet"></p>
+            <div class="grid">
+              <label>Left (%)<input type="number" id="rect-x" min="0" max="100" step="any" /></label>
+              <label>Top (%)<input type="number" id="rect-y" min="0" max="100" step="any" /></label>
+              <label>Width (%)<input type="number" id="rect-w" min="0" max="100" step="any" /></label>
+              <label>Height (%)<input type="number" id="rect-h" min="0" max="100" step="any" /></label>
+            </div>
+            <p id="rect-help" class="quiet">With a rectangle selected, arrow keys move it and Shift with arrow keys resizes it.</p>
+          </div>
+        </fieldset>
+
+        <fieldset id="sliders">
+          <legend>Adjust</legend>
+          <div class="slider"><label for="exposure">Exposure</label><output for="exposure" id="exposure-value"></output><input type="range" id="exposure" min="-2" max="2" step="0.05" /></div>
+          <div class="slider"><label for="contrast">Contrast</label><output for="contrast" id="contrast-value"></output><input type="range" id="contrast" min="-100" max="100" step="1" /></div>
+          <div class="slider"><label for="saturation">Saturation</label><output for="saturation" id="saturation-value"></output><input type="range" id="saturation" min="-100" max="100" step="1" /></div>
+          <div class="slider"><label for="blur">Blur</label><output for="blur" id="blur-value"></output><input type="range" id="blur" min="0" max="50" step="0.5" /></div>
+          <div class="slider"><label for="sharpen">Sharpen</label><output for="sharpen" id="sharpen-value"></output><input type="range" id="sharpen" min="0" max="100" step="1" /></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Size</legend>
+          <div class="grid">
+            <label>Width (px)<input type="number" id="width" min="1" max="16384" step="1" /></label>
+            <label>Height (px)<input type="number" id="height" min="1" max="16384" step="1" /></label>
+          </div>
+          <label class="check"><input type="checkbox" id="keep-shape" checked /> Keep proportions</label>
+          <button type="button" id="size-clear">Original size</button>
+        </fieldset>
+
+        <button type="button" id="reset">Remove all edits</button>
+      </aside>
+    </main>
+
+    <div id="progress" class="progress" hidden><progress aria-labelledby="progress-text"></progress><span id="progress-text"></span></div>
+    <p id="status" class="visually-hidden" role="status"></p>
+
+    <dialog id="export-dialog" aria-labelledby="export-title">
+      <h2 id="export-title">Export</h2>
+      <fieldset>
+        <legend>Format</legend>
+        <label class="check"><input type="radio" name="format" id="format-jpeg" value="jpeg" /> JPEG</label>
+        <label class="check"><input type="radio" name="format" id="format-png" value="png" /> PNG, keeps transparency</label>
+      </fieldset>
+      <div id="jpeg-options">
+        <div class="slider"><label for="quality">Quality</label><output for="quality" id="quality-value"></output><input type="range" id="quality" min="1" max="100" step="1" value="90" /></div>
+        <label class="row">Colour behind transparent areas <input type="color" id="background" value="#ffffff" /></label>
+      </div>
+      <dl>
+        <div><dt>Dimensions</dt><dd id="export-dimensions"></dd></div>
+        <div><dt>File size</dt><dd id="export-size" aria-live="polite"></dd></div>
+      </dl>
+      <p class="quiet">Location, camera details and other metadata are left out.</p>
+      <div class="dialog-actions">
+        <button type="button" id="export-cancel">Close</button>
+        <button type="button" id="download" class="primary">Download</button>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
