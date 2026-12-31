@@ -9,6 +9,7 @@
 | 5. Privacy and offline | done |
 | 6. Large files and accessibility | done |
 | 7. Delivery | done |
+| 8. Layers: engine | done |
 
 ## Gate results
 
@@ -60,8 +61,18 @@
 - In the same clone, `npm --prefix web run e2e` passed three times in a row (70 passed, 2 skipped each time: finger dragging in Firefox and WebKit) and the benchmark was within budget.
 - The clone used the Rust toolchain, `wasm-bindgen` tool, download caches and Playwright browsers already on the machine.
 
+### Phase 8
+- `make verify`: pass.
+- Blending: at most 1 level from the `f64` version, for opaque and transparent layers at five opacities.
+- Property tests, 1,000 cases each: one layer gives the same bytes as a single image, in previews and exports; random pixels in hidden layers and under boxes give byte-identical PNG and JPEG exports; reused previews equal fresh ones.
+
 ## Decisions and deviations
 
+- Layers were first excluded by `AGENTS.md`; section 13 was added at the owner's request.
+- Each layer is rounded to 8 bits when it is stacked. Keeping `f32` values would need four times the memory.
+- Layers are placed on whole output pixels, so an unscaled layer keeps its exact pixels.
+- Blur doesn't spread beyond a layer's frame: edges are clamped, as for a single image.
+- Fully transparent pixels lose their invisible colour when layers are stacked.
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
 - All CMYK JPEGs are rejected as unsupported, with or without a profile.
 - 16-bit images are rounded to 8 bits before the colour profile is applied.

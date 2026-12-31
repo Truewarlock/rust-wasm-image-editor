@@ -17,9 +17,9 @@ This file is the specification. MUST and MUST NOT are hard requirements.
 
 ## 2. Scope
 
-**Build:** open JPEG, PNG and WebP; crop, rotate, flip, resize; exposure, contrast, saturation, blur, sharpen; solid redaction boxes; undo and redo; export JPEG and PNG; offline use.
+**Build:** open JPEG, PNG and WebP; crop, rotate, flip, resize; exposure, contrast, saturation, blur, sharpen; solid redaction boxes; movable image layers (section 13); undo and redo; export JPEG and PNG; offline use.
 
-**Do not build:** layers, brushes, text, AI features, accounts, a backend, analytics, HEIC, RAW, animation, WebP export, multithreaded WebAssembly.
+**Do not build:** blend modes, masks, free rotation, layer groups, project files, brushes, text, AI features, accounts, a backend, analytics, HEIC, RAW, animation, WebP export, multithreaded WebAssembly.
 
 ## 3. Privacy requirements
 
@@ -277,8 +277,68 @@ Build section 10 except offline support. Playwright tests MUST use real files an
 
 ## 12. Definition of done
 
-- [ ] All seven gates pass from a clean clone
+- [ ] All gates pass from a clean clone
 - [ ] No request leaves the page after loading, proven by a test
 - [ ] No source metadata in exported files, proven by a test
 - [ ] No runtime npm dependencies, only development ones
 - [ ] `PROGRESS.md` lists every deviation and known limitation
+
+## 13. Layers
+
+Added after phase 7. Where this section differs from an earlier one, this section wins.
+
+### State
+
+```ts
+interface Layer {
+  id: number;          // used by the interface only
+  source: number;      // which opened image it shows
+  visible: boolean;
+  opacity: number;     // 0 to 100
+  frame: Rect;         // place on the canvas in fractions of it, may reach outside
+  edit: EditState;     // edits to this layer; `crop` picks the part shown, `resize` is always null
+}
+
+interface DocumentState {
+  canvas: { width: number; height: number }; // pixels, set by the first image
+  layers: Layer[];     // bottom first, 1 to 20
+  crop: Rect | null;   // relative to the canvas
+  resize: { width: number; height: number } | null; // output pixels
+}
+```
+
+### Rendering
+
+1. Per layer: rotate and flip, redact, cut out the part, scale to the frame, then colour, blur and sharpen as in section 6.
+2. Stack the layers from bottom to top: normal blending on sRGB values, with straight alpha.
+3. The document's crop and output size are applied while placing the layers, so each layer is scaled only once.
+
+- A document whose only visible layer is an unscaled image filling the canvas MUST give the same bytes as section 6.
+- Redactions belong to a layer and move with it. They cover that layer only, and still come before every later step. A layer with redactions MUST be fully opaque, because a box that is only nearly solid lets the layers below be recovered.
+- Hidden layers and redacted pixels MUST NOT influence exported files.
+- Rotating or flipping the picture moves every layer's frame and turns its content.
+- Moving a layer MUST NOT render the layers again for the preview.
+
+### Images and memory
+
+- All opened images together have at most 100 megapixels. The limits in section 8 still apply to each.
+- Adding a layer keeps the worker. Opening another picture still replaces it. A failed add leaves the document as it was.
+- Images that no undo or redo state uses are freed.
+- After a crash, every image in use is opened again.
+
+### Interface
+
+- A layer comes from an image file, or from copying an area of the selected layer.
+- The panel lists the layers: select, show or hide, reorder, duplicate, delete, opacity.
+- Layers can be moved and resized by mouse, touch and keyboard.
+- Exposure, contrast, saturation, blur, sharpen, redaction and layer flips change the selected layer only. Rotate, flip, crop and size change the whole picture.
+- Drop and paste open a new picture, as before.
+
+### Phases and gates
+
+Every gate includes `make verify`.
+
+- **Phase 8: engine.** Gate: blending is within 1 level of an `f64` version; one layer gives the same bytes as a single image; changing hidden layers or pixels under a box leaves the exported bytes identical.
+- **Phase 9: WebAssembly and worker.** Gate: moving one of five layers in a 1600 px preview takes at most 100 ms at the median.
+- **Phase 10: interface.** Gate: add, move, edit, reorder, undo and export work in all three browsers, also with only the keyboard; editing one layer leaves the pixels of the others unchanged.
+- **Phase 11: privacy, limits and documentation.** Gate: the network, storage, metadata, offline and `axe` tests also cover layers; `npm --prefix web run e2e` passes three times in a row; peak memory with 100 megapixels is recorded.

@@ -25,6 +25,15 @@ impl PreviewSource {
     pub fn max_edge(&self) -> u32 {
         self.max_edge
     }
+
+    pub(crate) fn pixels(&self) -> &Pixels {
+        &self.pixels
+    }
+
+    /// True if neighbouring pixels of the original were mixed.
+    pub(crate) fn is_reduced(&self) -> bool {
+        (self.pixels.width, self.pixels.height) != self.full
+    }
 }
 
 /// Renders at full size. `state` must have been validated.
@@ -45,15 +54,14 @@ pub fn render_preview(source: &PreviewSource, state: &EditState) -> Result<Pixel
         }
         None => (longest((reduced.width, reduced.height)) / longest(source.full), None),
     };
-    let mixed = (reduced.width, reduced.height) != source.full;
-    render(reduced, state, scale, size, u32::from(mixed))
+    render(reduced, state, scale, size, u32::from(source.is_reduced()))
 }
 
-fn longest(size: (u32, u32)) -> f64 {
+pub(crate) fn longest(size: (u32, u32)) -> f64 {
     f64::from(size.0.max(size.1))
 }
 
-fn fit((width, height): (u32, u32), max_edge: u32) -> (u32, u32) {
+pub(crate) fn fit((width, height): (u32, u32), max_edge: u32) -> (u32, u32) {
     let long = width.max(height);
     if long <= max_edge {
         return (width, height);
@@ -71,6 +79,29 @@ fn render(
     size: Option<(u32, u32)>,
     grow: u32,
 ) -> Result<Pixels> {
+    let mut image = prepare(source, state, grow)?;
+
+    // 4. Resize.
+    if let Some((w, h)) = size
+        && (w, h) != (image.width, image.height)
+    {
+        image = Cow::Owned(resize::resize(&image, w, h)?);
+    }
+
+    let mut image = match image {
+        Cow::Owned(p) => p,
+        Cow::Borrowed(p) => p.try_clone()?,
+    };
+    adjust(&mut image, state, radius_scale)?;
+    Ok(image)
+}
+
+/// Steps 1 to 3: everything before the size changes.
+pub(crate) fn prepare<'a>(
+    source: &'a Pixels,
+    state: &EditState,
+    grow: u32,
+) -> Result<Cow<'a, Pixels>> {
     let mut image = Cow::Borrowed(source);
 
     // 1. Rotate, then flip. Flipping both ways is a half turn, so one mirror is always enough.
@@ -101,27 +132,19 @@ fn render(
         }
     }
 
-    // 4. Resize.
-    if let Some((w, h)) = size
-        && (w, h) != (image.width, image.height)
-    {
-        image = Cow::Owned(resize::resize(&image, w, h)?);
-    }
+    Ok(image)
+}
 
-    let mut image = match image {
-        Cow::Owned(p) => p,
-        Cow::Borrowed(p) => p.try_clone()?,
-    };
-
-    // 5 to 7. Colour, blur, sharpen.
-    color::adjust(&mut image, state.exposure, state.contrast, state.saturation);
+/// Steps 5 to 7: colour, blur, sharpen.
+pub(crate) fn adjust(image: &mut Pixels, state: &EditState, radius_scale: f64) -> Result<()> {
+    color::adjust(image, state.exposure, state.contrast, state.saturation);
     if state.blur > 0.0 {
-        blur::blur(&mut image, state.blur * radius_scale)?;
+        blur::blur(image, state.blur * radius_scale)?;
     }
     if state.sharpen > 0.0 {
-        blur::sharpen(&mut image, radius_scale, 1.5 * state.sharpen / 100.0)?;
+        blur::sharpen(image, radius_scale, 1.5 * state.sharpen / 100.0)?;
     }
-    Ok(image)
+    Ok(())
 }
 
 fn redact(image: &mut Pixels, rect: &Rect, grow: u32) {
@@ -142,14 +165,14 @@ fn redact(image: &mut Pixels, rect: &Rect, grow: u32) {
 }
 
 /// First pixel and length, rounded to the nearest pixel and at least one pixel long.
-fn crop_span(start: f64, len: f64, size: u32) -> (u32, u32) {
+pub(crate) fn crop_span(start: f64, len: f64, size: u32) -> (u32, u32) {
     let max = f64::from(size);
     let from = ((start * max).round().max(0.0) as u32).min(size - 1);
     let to = ((start + len) * max).round().min(max) as u32;
     (from, to.max(from + 1) - from)
 }
 
-fn crop(image: &Pixels, x: u32, y: u32, w: u32, h: u32) -> Result<Pixels> {
+pub(crate) fn crop(image: &Pixels, x: u32, y: u32, w: u32, h: u32) -> Result<Pixels> {
     let stride = image.width as usize * 4;
     let mut data = crate::error::try_with_capacity(w as usize * h as usize * 4)?;
     for row in image.data.chunks_exact(stride).skip(y as usize).take(h as usize) {

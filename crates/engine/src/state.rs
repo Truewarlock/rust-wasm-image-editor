@@ -41,7 +41,7 @@ pub const MAX_REDACTIONS: usize = 100;
 const SLACK: f64 = 1e-9;
 
 impl Rect {
-    fn validate(&self, name: &str) -> Result<()> {
+    pub(crate) fn validate(&self, name: &str) -> Result<()> {
         let Self { x, y, w, h } = *self;
         let finite = [x, y, w, h].iter().all(|v| v.is_finite());
         let inside =
