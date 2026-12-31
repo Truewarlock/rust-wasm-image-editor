@@ -26,6 +26,9 @@ jobs:
             ~/.cargo/registry
             target
           key: rust-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # Once, up front: the parallel jobs of make verify would otherwise all try to at the same time.
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
       - name: Install the matching wasm-bindgen tool
         run: |
           version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' Cargo.lock)
