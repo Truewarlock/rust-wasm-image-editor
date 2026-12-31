@@ -1,18 +1,20 @@
-import { DEFAULT_STATE, type EditState } from './state';
-
 const LIMIT = 100;
 
-const same = (a: EditState, b: EditState) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Undo and redo. A drag calls `change` many times and `commit` once, so it is one step. */
-export class History {
-  #past: EditState[] = [];
-  #future: EditState[] = [];
-  #present: EditState = DEFAULT_STATE;
+export class History<State> {
+  #past: State[] = [];
+  #future: State[] = [];
+  #present: State;
   /** State from before the drag in progress. */
-  #before: EditState | null = null;
+  #before: State | null = null;
 
-  get state(): EditState {
+  constructor(initial: State) {
+    this.#present = initial;
+  }
+
+  get state(): State {
     return this.#present;
   }
   get canUndo(): boolean {
@@ -22,7 +24,12 @@ export class History {
     return this.#future.length > 0;
   }
 
-  change(state: EditState): void {
+  /** Every state that undo or redo can still reach, and the current one. */
+  get all(): State[] {
+    return [...this.#past, ...(this.#before ? [this.#before] : []), this.#present, ...this.#future];
+  }
+
+  change(state: State): void {
     this.#before ??= this.#present;
     this.#present = state;
   }

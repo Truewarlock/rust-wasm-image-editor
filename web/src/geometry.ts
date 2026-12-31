@@ -16,6 +16,15 @@ function moveRects(state: EditState, move: (r: Rect) => Rect): Pick<EditState, '
   return { redactions: state.redactions.map(move), crop: state.crop && move(state.crop) };
 }
 
+/** Like the rectangles above, but for places that may lie outside the canvas. */
+export function turnFrame({ x, y, w, h }: Rect, direction: 'left' | 'right'): Rect {
+  return direction === 'right' ? { x: 1 - y - h, y: x, w: h, h: w } : { x: y, y: 1 - x - w, w: h, h: w };
+}
+
+export function flipFrame(r: Rect, axis: 'h' | 'v'): Rect {
+  return axis === 'h' ? { ...r, x: 1 - r.x - r.w } : { ...r, y: 1 - r.y - r.h };
+}
+
 /** Turns what the user sees. The flips swap, because the engine turns first and flips afterwards. */
 export function rotate(state: EditState, direction: 'left' | 'right'): EditState {
   const right = direction === 'right';
@@ -77,18 +86,26 @@ export function moveRect(rect: Rect, dx: number, dy: number): Rect {
   return { ...rect, x: clamp(rect.x + dx, 0, 1 - rect.w), y: clamp(rect.y + dy, 0, 1 - rect.h) };
 }
 
+/** Moves a rectangle that may leave the picture, but keeps `min` of it in sight. */
+export function moveFree(rect: Rect, dx: number, dy: number, min: number): Rect {
+  return { ...rect, x: clamp(rect.x + dx, min - rect.w, 1 - min), y: clamp(rect.y + dy, min - rect.h, 1 - min) };
+}
+
+/** Longest side of a rectangle that may leave the picture. */
+export const FREE_MAX = 20;
+
 /**
- * Drags one handle. The opposite side stays put and the rectangle stays inside the image.
+ * Drags one handle. The opposite side stays put and the rectangle stays inside the image, unless `free`.
  * `ratio` is width divided by height in fractions, or null for any shape.
  */
-export function resizeRect(rect: Rect, handle: Handle, dx: number, dy: number, ratio: number | null, min: Rect['w']): Rect {
+export function resizeRect(rect: Rect, handle: Handle, dx: number, dy: number, ratio: number | null, min: Rect['w'], free = false): Rect {
   const [west, east, north, south] = ['w', 'e', 'n', 's'].map((side) => handle.includes(side)) as [boolean, boolean, boolean, boolean];
   const right = rect.x + rect.w;
   const bottom = rect.y + rect.h;
   let w = rect.w + (east ? dx : west ? -dx : 0);
   let h = rect.h + (south ? dy : north ? -dy : 0);
-  const maxW = west ? right : 1 - rect.x;
-  const maxH = north ? bottom : 1 - rect.y;
+  const maxW = free ? FREE_MAX : west ? right : 1 - rect.x;
+  const maxH = free ? FREE_MAX : north ? bottom : 1 - rect.y;
   if (ratio !== null) {
     if (!east && !west) w = h * ratio;
     else if (!north && !south) h = w / ratio;

@@ -46,9 +46,26 @@
         </div>
       </section>
 
-      <aside id="panel" class="panel" aria-label="Editing controls" hidden>
+      <div id="panel" class="side" hidden>
+      <aside class="panel layers-panel" aria-label="Layers">
         <fieldset>
-          <legend>Turn and flip</legend>
+          <legend>Layers</legend>
+          <ul id="layers" class="layers"></ul>
+          <div class="grid">
+            <button type="button" id="layer-add">Add image</button>
+            <button type="button" id="layer-duplicate">Duplicate</button>
+            <button type="button" id="layer-up">Move up</button>
+            <button type="button" id="layer-down">Move down</button>
+          </div>
+          <input type="file" id="layer-file" accept="image/jpeg,image/png,image/webp" hidden />
+          <button type="button" id="layer-delete" class="wide">Delete layer</button>
+          <div class="slider"><label for="opacity">Opacity</label><output for="opacity" id="opacity-value"></output><input type="range" id="opacity" min="0" max="100" step="1" /></div>
+          <p id="opacity-note" class="quiet" hidden>A layer with redaction boxes is always fully opaque.</p>
+        </fieldset>
+      </aside>
+      <aside class="panel" aria-label="Editing controls">
+        <fieldset>
+          <legend>Turn and flip the picture</legend>
           <div class="grid">
             <button type="button" id="rotate-left">Rotate left</button>
             <button type="button" id="rotate-right">Rotate right</button>
@@ -58,10 +75,25 @@
         </fieldset>
 
         <fieldset>
-          <legend>Crop and redact</legend>
+          <legend>Tools</legend>
           <div class="grid">
+            <button type="button" id="tool-move" aria-pressed="false">Move layer</button>
+            <button type="button" id="tool-copy" aria-pressed="false">Copy area</button>
             <button type="button" id="tool-crop" aria-pressed="false">Crop</button>
             <button type="button" id="tool-redact" aria-pressed="false">Redact</button>
+          </div>
+          <div id="move-options" hidden>
+            <p class="quiet">Drag the layer to move it, or a corner to resize it. Click another layer to select it.</p>
+            <label class="check"><input type="checkbox" id="layer-keep-shape" checked /> Keep the layer's proportions</label>
+            <div class="grid">
+              <button type="button" id="layer-flip-h">Flip layer horizontally</button>
+              <button type="button" id="layer-flip-v">Flip layer vertically</button>
+            </div>
+            <button type="button" id="layer-unscaled" class="wide">Original layer size</button>
+          </div>
+          <div id="copy-options" hidden>
+            <p class="quiet">Choose a part of the selected layer. The copy becomes a new layer that you can move.</p>
+            <button type="button" id="copy-make" class="wide">Make new layer</button>
           </div>
           <div id="crop-options" hidden>
             <label class="row">Shape
@@ -75,7 +107,7 @@
             <button type="button" id="crop-clear">Remove crop</button>
           </div>
           <div id="redact-options" hidden>
-            <p class="quiet">Drag on the picture to cover something, or add a box. Boxes are solid black in the exported file.</p>
+            <p class="quiet">Drag on the picture to cover something in the selected layer, or add a box. Boxes are solid black in the exported file and move with their layer. They don't cover other layers.</p>
             <div class="grid">
               <button type="button" id="redact-add">Add box</button>
               <button type="button" id="redact-delete">Delete box</button>
@@ -94,7 +126,7 @@
         </fieldset>
 
         <fieldset id="sliders">
-          <legend>Adjust</legend>
+          <legend>Adjust <span id="adjust-name"></span></legend>
           <div class="slider"><label for="exposure">Exposure</label><output for="exposure" id="exposure-value"></output><input type="range" id="exposure" min="-2" max="2" step="0.05" /></div>
           <div class="slider"><label for="contrast">Contrast</label><output for="contrast" id="contrast-value"></output><input type="range" id="contrast" min="-100" max="100" step="1" /></div>
           <div class="slider"><label for="saturation">Saturation</label><output for="saturation" id="saturation-value"></output><input type="range" id="saturation" min="-100" max="100" step="1" /></div>
@@ -114,6 +146,7 @@
 
         <button type="button" id="reset">Remove all edits</button>
       </aside>
+      </div>
     </main>
 
     <div id="progress" class="progress" hidden><progress aria-labelledby="progress-text"></progress><span id="progress-text"></span></div>

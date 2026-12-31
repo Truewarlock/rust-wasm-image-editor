@@ -1,8 +1,12 @@
-import { HANDLES, moveRect, resizeRect, type Handle } from './geometry';
+import { HANDLES, moveFree, moveRect, resizeRect, type Handle } from './geometry';
 import type { Rect } from './state';
 
 export interface OverlayView {
-  kind: 'crop' | 'redact';
+  kind: 'crop' | 'redact' | 'move' | 'copy';
+  /** Where the overlay lies, in fractions of the picture. All other rectangles are fractions of this. */
+  area: Rect;
+  /** What a single rectangle is called. Redaction boxes are numbered instead. */
+  name: string;
   rects: readonly Rect[];
   active: number;
   /** Dims everything outside, or null for no dimming. */
@@ -21,6 +25,8 @@ export interface OverlayEvents {
   /** A new rectangle was started on empty space. Returns its index, or null if there can't be more. */
   create(rect: Rect): number | null;
   remove(index: number): void;
+  /** A click that didn't drag anything, in fractions of the overlay. */
+  click(x: number, y: number): void;
 }
 
 const CLICK_DISTANCE = 4;
@@ -64,6 +70,7 @@ export class Overlay {
     this.#view = view;
     this.#root.hidden = view === null;
     if (!view) return;
+    place(this.#root, view.area);
     this.#root.classList.toggle('drawing', view.kind === 'redact');
     this.#shade.hidden = view.crop === null;
     if (view.crop) place(this.#hole, view.crop);
@@ -73,7 +80,7 @@ export class Overlay {
       const box = this.#boxes[index]!;
       place(box, rect);
       box.classList.toggle('active', index === view.active);
-      const name = view.kind === 'crop' ? 'Crop area' : `Redaction box ${index + 1}`;
+      const name = view.kind !== 'redact' ? view.name : `Redaction box ${index + 1}`;
       const at = [rect.x, rect.y, rect.w, rect.h].map((v) => Math.round(v * 100));
       box.setAttribute('aria-label', `${name}: left ${at[0]}%, top ${at[1]}%, width ${at[2]}%, height ${at[3]}%`);
     });
@@ -107,9 +114,11 @@ export class Overlay {
     const view = this.#view;
     if (!view || event.button !== 0 || this.#dragging) return;
     const bounds = this.#root.getBoundingClientRect();
+    const free = view.kind === 'move';
+    const limit = (v: number) => (free ? v : Math.min(Math.max(v, 0), 1));
     const fraction = (e: PointerEvent) => ({
-      x: Math.min(Math.max((e.clientX - bounds.left) / bounds.width, 0), 1),
-      y: Math.min(Math.max((e.clientY - bounds.top) / bounds.height, 0), 1),
+      x: limit((e.clientX - bounds.left) / bounds.width),
+      y: limit((e.clientY - bounds.top) / bounds.height),
     });
     const start = fraction(event);
     let index = this.#indexOf(event.target);
@@ -117,6 +126,7 @@ export class Overlay {
     let rect = view.rects[index];
     const drawing = !rect;
     if (!rect) {
+      if (free) this.#events.click(start.x, start.y);
       if (view.kind !== 'redact') return;
       rect = { x: Math.min(start.x, 1 - view.min), y: Math.min(start.y, 1 - view.min), w: view.min, h: view.min };
       const created = this.#events.create(rect);
@@ -142,9 +152,9 @@ export class Overlay {
         const point = { x: original.x, y: original.y, w: 0, h: 0 };
         this.#events.change(index, resizeRect(point, handle, dx, dy, null, view.min));
       } else if (handle) {
-        this.#events.change(index, resizeRect(original, handle, dx, dy, view.ratio, view.min));
+        this.#events.change(index, resizeRect(original, handle, dx, dy, view.ratio, view.min, free));
       } else {
-        this.#events.change(index, moveRect(original, dx, dy));
+        this.#events.change(index, free ? moveFree(original, dx, dy, view.min) : moveRect(original, dx, dy));
       }
     };
     const end = (e: PointerEvent) => {
@@ -156,6 +166,7 @@ export class Overlay {
       // A plain click on empty space shouldn't leave a tiny box behind.
       if (drawing && !moved) this.#events.cancel();
       else this.#events.commit();
+      if (free && !moved && !handle && e.type === 'pointerup') this.#events.click(start.x, start.y);
     };
     this.#root.addEventListener('pointermove', move);
     this.#root.addEventListener('pointerup', end);
@@ -167,7 +178,7 @@ export class Overlay {
     const index = this.#indexOf(event.target);
     const rect = view?.rects[index];
     if (!view || !rect || this.#dragging || event.ctrlKey || event.metaKey || event.altKey) return;
-    if ((event.key === 'Delete' || event.key === 'Backspace') && view.kind === 'redact') {
+    if ((event.key === 'Delete' || event.key === 'Backspace') && (view.kind === 'redact' || view.kind === 'move')) {
       event.preventDefault();
       this.#events.remove(index);
       return;
@@ -177,8 +188,8 @@ export class Overlay {
     event.preventDefault();
     const [dx, dy] = [direction[0]! * 0.01, direction[1]! * 0.01];
     const next = event.shiftKey
-      ? resizeRect(rect, dx !== 0 ? 'e' : 's', dx, dy, view.ratio, view.min)
-      : moveRect(rect, dx, dy);
+      ? resizeRect(rect, dx !== 0 ? 'e' : 's', dx, dy, view.ratio, view.min, view.kind === 'move')
+      : view.kind === 'move' ? moveFree(rect, dx, dy, view.min) : moveRect(rect, dx, dy);
     this.#events.change(index, next);
   }
 

@@ -11,6 +11,7 @@
 | 7. Delivery | done |
 | 8. Layers: engine | done |
 | 9. Layers: WebAssembly and worker | done |
+| 10. Layers: interface | done |
 
 ## Gate results
 
@@ -78,12 +79,22 @@
 | First preview of five layers | 488 ms (one run) |
 | Export JPEG, five layers | 3.4 s |
 
+### Phase 10
+- All parts of `make verify`: pass. Browser tests: 33 in Chromium, 32 in Firefox and in WebKit (the finger test is skipped there), and 3 with large files.
+- The old browser tests pass unchanged. In the unit tests, only the way a state is built changed.
+
 ## Decisions and deviations
 
 - Layers were first excluded by `AGENTS.md`; section 13 was added at the owner's request.
 - Each layer is rounded to 8 bits when it is stacked. Keeping `f32` values would need four times the memory.
 - Layers are placed on whole output pixels, so an unscaled layer keeps its exact pixels.
 - Blur doesn't spread beyond a layer's frame: edges are clamped, as for a single image.
+- Dragging moves the selected layer; a click without dragging selects the topmost layer under the pointer, by its frame.
+- Layers have fixed names ("Background", "Layer 1"), not file names.
+- "Copy area" leaves the original in place. Boxes that reach into the area are copied along.
+- Drawing a redaction box on a faint layer sets its opacity to 100% in the same undo step.
+- While a tool is active, layers are shown on the whole canvas, as was already the case for crop and redaction.
+- "Hold to compare" shows the first image alone.
 - Fully transparent pixels lose their invisible colour when layers are stacked.
 - `moxcms` is pinned to 0.8, the version `image` 0.25 uses. The only duplicate crate is `miniz_oxide`, which comes from inside `png` itself.
 - All CMYK JPEGs are rejected as unsupported, with or without a profile.

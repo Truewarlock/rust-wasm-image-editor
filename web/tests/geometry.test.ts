@@ -63,7 +63,7 @@ test('rectangles stay inside the image and keep a fixed shape', () => {
 });
 
 test('a drag is one undo step, and only 100 steps are kept', () => {
-  const history = new History();
+  const history = new History<EditState>(DEFAULT_STATE);
   const at = (exposure: number) => ({ ...DEFAULT_STATE, exposure });
   for (const v of [0.1, 0.2, 0.3]) history.change(at(v));
   history.commit();
