@@ -26,6 +26,14 @@ for (const [name, viewport] of [['wide', { width: 1280, height: 800 }], ['narrow
     await page.click('#redact-add');
     await page.click('#redact-add');
     await check(page, 'redact');
+    await page.setInputFiles('#layer-file', fixturePath('gps.jpg'));
+    await expect(page.locator('#layers li')).toHaveCount(2);
+    await check(page, 'layers, moving');
+    await page.click('#tool-copy');
+    await check(page, 'layers, copying an area');
+    await page.click('#layers button >> nth=1');
+    await expect(page.locator('#opacity')).toBeDisabled();
+    await check(page, 'layers, one with redactions selected');
     await page.click('#export');
     await page.check('#format-jpeg');
     await check(page, 'export dialog, working');

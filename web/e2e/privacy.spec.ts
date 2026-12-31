@@ -9,9 +9,11 @@ import { serveSite } from './server';
 const POLICY =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+const IMAGES = ['plain.jpg', 'gps.jpg', 'metadata.png'];
+
 const offlineReady = (page: Page) => page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 
-/** Two images with every kind of edit, then both exports. */
+/** Two pictures, then every kind of edit and layer, then both exports. */
 async function fullFlow(page: Page): Promise<void> {
   await openFile(page, fixturePath('plain.jpg'));
   await openFile(page, fixturePath('gps.jpg'));
@@ -25,12 +27,42 @@ async function fullFlow(page: Page): Promise<void> {
   await page.click('#tool-crop');
   await page.selectOption('#aspect', '1:1');
   await page.click('#tool-crop');
+  await page.setInputFiles('#layer-file', fixturePath('metadata.png'));
+  await expect(page.locator('#layers li')).toHaveCount(2);
+  await page.locator('.box').focus();
+  await page.keyboard.press('ArrowRight');
+  await setSlider(page, 'opacity', 70);
+  await page.click('#tool-copy');
+  await page.click('#copy-make');
+  await page.click('#layer-duplicate');
+  await page.click('#layer-delete');
   await page.click('#undo');
   await page.click('#redo');
+  await expect(page.locator('#layers li')).toHaveCount(3);
+  // While a tool is active, the canvas shows the picture without its crop.
+  await page.click('#tool-move');
   const shown = await canvasPicture(page);
   const { bytes } = await exportFile(page, 'png');
   expect(largestDifference(await decodeWithBrowser(page, bytes, 'image/png'), shown)).toBe(0);
-  await exportFile(page, 'jpeg');
+  const jpeg = await exportFile(page, 'jpeg');
+  expectNoMetadata(bytes, jpeg.bytes);
+}
+
+/** Walks through both files and allows only what the pixels need. */
+function expectNoMetadata(png: Buffer, jpeg: Buffer): void {
+  const chunks: string[] = [];
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) chunks.push(png.toString('latin1', at + 4, at + 8));
+  expect([...new Set(chunks)].filter((name) => !['IHDR', 'sRGB', 'IDAT', 'IEND'].includes(name))).toEqual([]);
+
+  const segments: number[] = [];
+  for (let at = 2; jpeg[at + 1] !== 0xda; at += jpeg.readUInt16BE(at + 2) + 2) {
+    expect(jpeg[at]).toBe(0xff);
+    segments.push(jpeg[at + 1]!);
+  }
+  // JFIF header, tables and frame header. No other application segments, no comments.
+  const allowed = [0xe0, 0xdb, 0xc0, 0xc4, 0xdd];
+  expect(segments.filter((marker) => !allowed.includes(marker))).toEqual([]);
+  for (const file of [png, jpeg]) expect(file.includes('SECRET')).toBe(false);
 }
 
 function recordRequests(context: BrowserContext): { url: string; fromServiceWorker: Promise<boolean> }[] {
@@ -164,11 +196,11 @@ test('storage holds nothing about the images', async ({ page, site, context }) =
   expect(stored).toMatchObject({ local: [], session: [], databases: [], files: [], address: site.url });
   expect(await context.cookies()).toEqual([]);
   expect(stored.cached.length).toBeGreaterThan(5);
-  const sources = await Promise.all(['plain.jpg', 'gps.jpg'].map((name) => readFile(fixturePath(name), 'latin1')));
+  const sources = await Promise.all(IMAGES.map((name) => readFile(fixturePath(name), 'latin1')));
   for (const { path, type, text } of stored.cached) {
     expect(path).toMatch(/^\/(|icon\.svg|app\.webmanifest|assets\/[\w.-]+\.(js|css|wasm))$/);
     expect(type).not.toMatch(/jpeg|png|webp|octet/);
-    for (const name of ['plain.jpg', 'gps.jpg']) expect(text.includes(name)).toBe(false);
+    for (const name of IMAGES) expect(text.includes(name)).toBe(false);
     for (const source of sources) expect(text.includes(source.slice(200, 264))).toBe(false);
   }
 });

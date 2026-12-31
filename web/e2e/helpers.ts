@@ -45,6 +45,14 @@ export async function openFile(page: Page, path: string): Promise<void> {
   await settled(page);
 }
 
+/** Adds an image as a new layer. */
+export async function addImage(page: Page, path: string): Promise<void> {
+  const count = await page.locator('#layers li').count();
+  await page.setInputFiles('#layer-file', path);
+  await expect(page.locator('#layers li')).toHaveCount(count + 1, { timeout: 30_000 });
+  await settled(page);
+}
+
 /** Waits until the canvas shows the current state. */
 export async function settled(page: Page): Promise<void> {
   await expect(page.locator('#stage')).not.toHaveAttribute('aria-busy', /.*/, { timeout: 30_000 });

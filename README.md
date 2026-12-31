@@ -4,10 +4,11 @@
 
 Crop, adjust and redact photos in the browser. Rust, compiled to WebAssembly, opens, edits and exports the images in a Web Worker. **Images never leave your device.**
 
-![The editor with a crop area and a redaction box on a generated test picture](docs/screenshot.png)
+![The editor with two layers and a redaction box, on generated test pictures](docs/screenshot.png)
 
 - Opens JPEG, PNG and WebP. Exports JPEG and PNG.
 - Crop, rotate, flip, resize; exposure, contrast, saturation, blur, sharpen; solid redaction boxes.
+- Layers: add images, or copy an area to a new layer. Move, resize, reorder, hide and fade them, and edit each one on its own.
 - Undo and redo, comparison with the original, full keyboard use.
 - Works offline after the first visit.
 
@@ -36,14 +37,15 @@ Main thread                          Web Worker
 +------------------------+           +---------------------------+
 | UI, canvas, undo list  |  state    | engine (WebAssembly)      |
 |                        | --------> |  original pixels          |
-|  EditState (small)     |           |  reduced copy for preview |
+|  DocumentState (small) |           |  reduced copies, previews |
 |                        | <-------- |  render(state)            |
 +------------------------+  pixels   +---------------------------+
 ```
 
-- An edit changes a small `EditState`. The engine renders the result from the original pixels every time, so undo is a list of states.
+- An edit changes a small `DocumentState`: a list of layers, each with its place and its edits. The engine renders the result from the original pixels every time, so undo is a list of states.
+- The preview keeps each rendered layer, so moving one only stacks them again.
 - Preview and export run the same code. The preview starts from a copy of at most 1600 pixels.
-- Opening another image starts a new worker, because WebAssembly memory never shrinks.
+- Opening another picture starts a new worker, because WebAssembly memory never shrinks.
 
 | Folder | Content |
 |---|---|
@@ -65,7 +67,10 @@ Each claim is checked by a test in [`web/e2e/privacy.spec.ts`](web/e2e/privacy.s
 | Other sites can't be contacted | A test page tries it from the main thread and from a worker. The security policy blocks both |
 | Nothing about the image is stored | Local storage, IndexedDB, caches, cookies and the private file system are searched afterwards |
 | Exported files hold no source metadata | Files with GPS, EXIF, XMP, IPTC, comments and a thumbnail are exported and every segment is checked ([`codec.rs`](crates/engine/tests/codec.rs)) |
-| Redacted content can't be recovered from the export | Changing the pixels under a box doesn't change one byte of the exported file ([`properties.rs`](crates/engine/tests/properties.rs)) |
+| Redacted content can't be recovered from the export | Changing the pixels under a box doesn't change one byte of the exported file ([`properties.rs`](crates/engine/tests/properties.rs), and with layers [`layers.rs`](crates/engine/tests/layers.rs)) |
+| Hidden layers don't reach the export | Changing the pixels of a hidden layer doesn't change one byte either ([`layers.rs`](crates/engine/tests/layers.rs)) |
+
+A redaction box belongs to one layer and moves with it. It doesn't cover other layers, so check copies and layers below for the same content.
 
 To check it yourself, open the developer tools, select the Network tab, and edit a photo. Or turn off your network after the first visit and reload.
 
@@ -73,7 +78,9 @@ One exception: if the page stays open for more than 24 hours, the browser may ch
 
 ## Limits
 
-- Files up to 100 MB, 50 megapixels and 16,384 pixels per side. The 50-megapixel test runs in Chromium only.
+- Files up to 100 MB, 50 megapixels and 16,384 pixels per side. The tests with 50 and 100 megapixels run in Chromium only.
+- Up to 20 layers. All images in a picture together have at most 100 megapixels.
+- Layers can't be saved for later: exported files are flat pictures.
 - CMYK images are not supported. 16-bit images are edited in 8 bits. Animations open as a still picture.
 - Some damaged JPEGs open with a part missing.
 - It needs WebAssembly SIMD. The tests use the Chromium, Firefox and WebKit builds that come with Playwright. Safari itself and older browser versions have not been tested.
@@ -89,8 +96,10 @@ One exception: if the page stays open for more than 24 hours, the browser may ch
 | Preview with strong blur and sharpening | 287 ms |
 | Export as JPEG | 532 ms |
 | Export as PNG | 416 ms |
+| Preview while moving one of five layers | 26 ms |
+| Export five layers as JPEG | 3.4 s |
 
-The WebAssembly file is 0.45 MB with gzip. Exporting a 50-megapixel image with all kinds of edits used up to 971 MB of WebAssembly memory.
+The WebAssembly file is 0.46 MB with gzip. Exporting a 50-megapixel image with all kinds of edits used up to 971 MB of WebAssembly memory. Two layers of 50 megapixels each used up to 1,919 MB.
 
 ## Hosting
 

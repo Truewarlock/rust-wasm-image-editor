@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { decodeWithBrowser, expect, exportFile, openFile, photoPath, setSlider, settled, start, test } from './helpers';
+import { addImage, decodeWithBrowser, expect, exportFile, openFile, photoPath, setSlider, settled, start, test } from './helpers';
 import type { Site } from './server';
 
 test.setTimeout(180_000);
@@ -130,4 +130,63 @@ test('memory does not grow over 20 different images', async ({ page, site, brows
   const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!;
   // Keeping even the pixels of each image would add 48 MB per step, over 600 MB in all.
   expect(median(samples.slice(-5)) - median(samples.slice(2, 7))).toBeLessThan(100);
+});
+
+test('opens, moves and exports layers with 100 megapixels in all', async ({ page, site }) => {
+  exposeMemory(site);
+  await start(page, site);
+  await openFile(page, photoPath(8660, 5773, 1));
+  await addImage(page, photoPath(8660, 5773, 2));
+  const afterOpening = await engineMemory(page);
+  // Both layers need extra full-size buffers.
+  for (const layer of ['Layer 1', 'Background']) {
+    await page.locator('#layers').getByRole('button', { name: layer }).click();
+    await page.click('#tool-redact');
+    await page.click('#redact-add');
+    await page.click('#tool-redact');
+    await setSlider(page, 'saturation', 20);
+    await setSlider(page, 'blur', 8);
+    await setSlider(page, 'sharpen', 30);
+  }
+  await page.locator('#layers').getByRole('button', { name: 'Layer 1' }).click();
+  await page.click('#tool-move');
+  await page.locator('.box').focus();
+  await page.keyboard.press('ArrowRight');
+  await settled(page);
+
+  const stop = await watchMainThread(page);
+  const started = Date.now();
+  // The dialog starts with a JPEG, so this makes two files.
+  const png = await exportFile(page, 'png');
+  const seconds = (Date.now() - started) / 1000;
+  const blocked = await stop();
+  const peak = await engineMemory(page);
+  console.log(
+    `100 megapixels in two layers: WebAssembly memory ${Math.round(afterOpening / MB)} MB after opening, ${Math.round(peak / MB)} MB at most; ` +
+      `JPEG and then PNG export, both with blur and sharpen, ${seconds.toFixed(1)} s; main thread blocked for at most ${blocked.toFixed(0)} ms`,
+  );
+  expect(blocked).toBeLessThanOrEqual(100);
+  expect([png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20)]).toEqual([8660, 5773]);
+
+  // One more doesn't fit, and says so without harm.
+  await page.setInputFiles('#layer-file', photoPath(4000, 3000, 1));
+  await expect(page.locator('#notice-text')).toHaveText(/together/);
+  await expect(page.locator('#export')).toBeEnabled();
+});
+
+test('images of removed layers are freed', async ({ page, site }) => {
+  exposeMemory(site);
+  await start(page, site);
+  await openFile(page, photoPath(4000, 3000, 1));
+  const sizes: number[] = [];
+  // 12 more images of 12 megapixels would be over the limit of 100 if any were kept.
+  for (let i = 0; i < 12; i++) {
+    await addImage(page, photoPath(4000, 3000, i + 2));
+    await page.click('#undo');
+    await setSlider(page, 'exposure', (i + 1) / 10);
+    await settled(page);
+    sizes.push((await engineMemory(page)) / MB);
+  }
+  console.log(`WebAssembly memory while adding and removing 12 images, MB: ${sizes.map(Math.round).join(' ')}`);
+  expect(sizes.at(-1)! - sizes[2]!).toBeLessThan(50);
 });

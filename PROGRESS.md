@@ -12,6 +12,7 @@
 | 8. Layers: engine | done |
 | 9. Layers: WebAssembly and worker | done |
 | 10. Layers: interface | done |
+| 11. Layers: privacy, limits and documentation | done |
 
 ## Gate results
 
@@ -83,6 +84,13 @@
 - All parts of `make verify`: pass. Browser tests: 33 in Chromium, 32 in Firefox and in WebKit (the finger test is skipped there), and 3 with large files.
 - The old browser tests pass unchanged. In the unit tests, only the way a state is built changed.
 
+### Phase 11
+- All parts of `make verify`: pass. After it, all browser tests passed three times in a row: 102 passed and 2 skipped each time. They were started as one process per browser side by side, then the large-file tests alone, instead of with one `npm --prefix web run e2e`; the tests and settings are the same, except for 3 workers per browser instead of 6 in all.
+- The network, storage and offline tests now use three layers from two images with metadata, and check every chunk and segment of the exported files.
+- 100 megapixels (two layers of 8660 x 5773, both with a redaction, colour, blur and sharpen) in Chromium: 721 MB of WebAssembly memory after opening, **1,919 MB at peak**. A JPEG and a PNG export together took 38 to 39 s. The main thread was blocked for at most 21 ms.
+- Adding and removing 12 images of 12 megapixels: WebAssembly memory stayed at 175 MB.
+- Not tested: 100 megapixels in Firefox and Safari, or on devices with little memory.
+
 ## Decisions and deviations
 
 - Layers were first excluded by `AGENTS.md`; section 13 was added at the owner's request.
@@ -122,7 +130,7 @@
 - The large-file tests run in Chromium, one at a time after all other browser tests, because they need a lot of memory and measure time.
 - Dragging with a finger is tested in Chromium only; Playwright can't do it in the other browsers.
 
-- Development happens on Windows (Git Bash); GitHub Actions runs `make verify` on Linux. The first run there failed because `scripts/build-wasm.sh` was committed without its executable flag, which Windows doesn't show.
+- Development happens on Windows (Git Bash); GitHub Actions runs `make verify` on Linux. The first run there failed because `scripts/build-wasm.sh` was committed without its executable flag, which Windows doesn't show. Later runs failed when a new Rust version came out, because the parallel jobs all tried to install it; the workflow now installs it first.
 
 ## Open questions
 

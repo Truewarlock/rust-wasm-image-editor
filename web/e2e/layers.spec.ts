@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
-  canvasPicture, decodeWithBrowser, expect, exportFile, fixturePath, largestDifference, meanDifference, openFile, photoPath, pixel,
+  addImage, canvasPicture, decodeWithBrowser, expect, exportFile, fixturePath, largestDifference, meanDifference, openFile, photoPath, pixel,
   setSlider, settled, start, test, turnedRight, type Picture,
 } from './helpers';
 
@@ -9,13 +9,6 @@ test.beforeEach(({ page, site }) => start(page, site));
 const boxes = (page: Page) => page.locator('.box');
 const names = (page: Page) => page.locator('#layers button').allTextContents();
 const layerButton = (page: Page, name: string) => page.locator('#layers').getByRole('button', { name, exact: true });
-
-async function addImage(page: Page, path: string): Promise<void> {
-  const count = await page.locator('#layers li').count();
-  await page.setInputFiles('#layer-file', path);
-  await expect(page.locator('#layers li')).toHaveCount(count + 1, { timeout: 30_000 });
-  await settled(page);
-}
 
 /** Drags on the picture, in fractions of the canvas. */
 async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
