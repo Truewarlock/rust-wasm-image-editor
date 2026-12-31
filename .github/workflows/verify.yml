@@ -32,4 +32,12 @@ jobs:
           [ "$(wasm-bindgen --version 2>/dev/null)" = "wasm-bindgen $version" ] || cargo install wasm-bindgen-cli --version "$version" --locked --force
       - run: npm --prefix web ci
       - run: npx --prefix web playwright install --with-deps chromium firefox webkit
-      - run: make verify
+      # Failures also show up as annotations, which can be read without opening the log.
+      - name: Run make verify
+        shell: bash
+        run: |
+          make verify 2>&1 | tee verify.log || {
+            grep -nE -A12 '^(error|Error|Diff in|failures:)|panicked at|FAILED|\*\*\*' verify.log | head -c 3500 |
+              sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | sed -e 's/^/::error title=make verify::/'
+            exit 1
+          }
