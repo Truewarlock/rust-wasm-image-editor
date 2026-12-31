@@ -16,15 +16,14 @@ export function createHandler(post: Post): (request: Request) => Promise<void> {
 
   function handle(request: Exclude<Request, { type: 'init' }>): void {
     const { id } = request;
+    editor ??= new Editor();
     if (request.type === 'load') {
-      editor?.free();
-      editor = null;
-      editor = Editor.load(new Uint8Array(request.bytes));
-      post({ type: 'loaded', id, info: editor.info() });
+      post({ type: 'loaded', id, info: editor.add(request.source, new Uint8Array(request.bytes)) });
       return;
     }
-    if (!editor) {
-      post({ type: 'error', id, code: 'invalid_state', message: 'No image is open' });
+    if (request.type === 'retain') {
+      editor.retain(Uint32Array.from(request.sources));
+      post({ type: 'retained', id });
       return;
     }
     if (request.type === 'preview') {

@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { EngineClient } from '../src/engine-client';
 import type { ImageInfo } from '../src/protocol';
-import { DEFAULT_STATE, type EditState } from '../src/state';
+import { singleImage } from '../src/geometry';
+import { DEFAULT_STATE, type DocumentState, type EditState } from '../src/state';
 import { compile, fixture, ScriptedWorker, ThreadWorker } from './helpers';
 
-const exposure = (value: number): EditState => ({ ...DEFAULT_STATE, exposure: value });
+const SIZE = { width: 64, height: 48 };
+const edited = (change: Partial<EditState>, source = 0) => singleImage(SIZE, { ...DEFAULT_STATE, ...change }, source);
+const exposure = (value: number) => edited({ exposure: value });
+const PLAIN = edited({});
 const info: ImageInfo = { width: 4, height: 4, format: 'png', warnings: [] };
 
 describe('message handling', () => {
@@ -48,7 +52,7 @@ describe('message handling', () => {
     current().answer(frame(previews()[0]!.id, 1));
     await results[0];
     await vi.waitFor(() => expect(previews()).toHaveLength(2));
-    expect(previews()[1]).toMatchObject({ state: { exposure: 0.4 } });
+    expect(previews()[1]).toMatchObject({ state: { layers: [{ edit: { exposure: 0.4 } }] } });
     current().answer(frame(previews()[1]!.id, 4));
     expect((await Promise.all(results)).map((r) => r?.width)).toEqual([1, undefined, undefined, 4]);
     expect(previews()).toHaveLength(2);
@@ -76,7 +80,7 @@ describe('message handling', () => {
     current().answer({ type: 'error', id: current().sent.at(-1)!.id, code: 'invalid_state', message: 'no' });
     await expect(failing).rejects.toMatchObject({ code: 'invalid_state' });
     const next = client.preview(exposure(1), 100);
-    await vi.waitFor(() => expect(current().sent.at(-1)).toMatchObject({ state: { exposure: 1 } }));
+    await vi.waitFor(() => expect(current().sent.at(-1)).toMatchObject({ state: { layers: [{ edit: { exposure: 1 } }] } }));
     current().answer(frame(current().sent.at(-1)!.id, 5));
     expect((await next)?.width).toBe(5);
   });
@@ -96,13 +100,13 @@ describe('real engine', () => {
   test('opens, previews and exports', async () => {
     const client = new EngineClient(await compile('src/wasm'), () => new ThreadWorker());
     expect(await client.open(await fixture('gps.jpg'))).toEqual({ width: 64, height: 48, format: 'jpeg', warnings: [] });
-    const turned = await client.preview({ ...DEFAULT_STATE, quarterTurns: 1 }, 32);
+    const turned = await client.preview(edited({ quarterTurns: 1 }), 32);
     expect(turned).toMatchObject({ width: 24, height: 32 });
     expect(turned!.pixels.byteLength).toBe(24 * 32 * 4);
 
-    const png = await client.export(DEFAULT_STATE, { format: 'png' });
+    const png = await client.export(PLAIN, { format: 'png' });
     expect([...new Uint8Array(png, 1, 3)]).toEqual([...new TextEncoder().encode('PNG')]);
-    const jpeg = await client.export(DEFAULT_STATE, { format: 'jpeg', quality: 80, background: 0xffffff });
+    const jpeg = await client.export(PLAIN, { format: 'jpeg', quality: 80, background: 0xffffff });
     expect([...new Uint8Array(jpeg, 0, 3)]).toEqual([0xff, 0xd8, 0xff]);
 
     expect(await client.open(await fixture('damaged-profile.png'))).toMatchObject({ warnings: ['color_profile_ignored'] });
@@ -116,23 +120,42 @@ describe('real engine', () => {
       await expect(client.open(await fixture(name))).rejects.toMatchObject({ code });
     }
     await expect(client.open((await fixture('plain.png')).slice(0, 300))).rejects.toMatchObject({ code: 'corrupt_file' });
-    await expect(client.preview(DEFAULT_STATE, 100)).rejects.toMatchObject({ code: 'invalid_state' });
+    await expect(client.preview(PLAIN, 100)).rejects.toMatchObject({ code: 'invalid_state' });
 
     await client.open(await fixture('plain.png'));
     const bad = [
       exposure(Number.NaN),
       exposure(3),
-      { ...DEFAULT_STATE, crop: { x: 0, y: 0, w: 0, h: 1 } },
-      { exposure: 1 } as EditState,
+      edited({ crop: { x: 0, y: 0, w: 0, h: 1 } }),
+      { ...PLAIN, layers: [{ edit: { exposure: 1 } }] } as unknown as DocumentState,
     ];
     for (const state of bad) {
       await expect(client.export(state, { format: 'png' })).rejects.toMatchObject({ code: 'invalid_state' });
     }
     await expect(
-      client.export(DEFAULT_STATE, { format: 'jpeg', quality: 0, background: 0 }),
+      client.export(PLAIN, { format: 'jpeg', quality: 0, background: 0 }),
     ).rejects.toMatchObject({ code: 'invalid_state' });
-    expect(await client.preview(DEFAULT_STATE, 100)).toMatchObject({ width: 64 });
+    expect(await client.preview(PLAIN, 100)).toMatchObject({ width: 64 });
     expect(crashed).not.toHaveBeenCalled();
+  });
+
+  test('holds several images, and a failed add keeps the others', async () => {
+    const client = new EngineClient(await compile('src/wasm'), () => new ThreadWorker());
+    await client.open(await fixture('plain.png'));
+    expect(await client.add(await fixture('gps.jpg'), 1)).toMatchObject(SIZE);
+    const [bottom, top] = [PLAIN.layers[0]!, edited({}, 1).layers[0]!];
+    const both = { ...PLAIN, layers: [bottom, { ...top, frame: { x: 0.5, y: 0, w: 1, h: 1 } }] };
+    const png = async (state: DocumentState) => new Uint8Array(await client.export(state, { format: 'png' }));
+    const before = await png(both);
+    expect(before).not.toEqual(await png(PLAIN));
+    expect(await client.preview(both, 32)).toMatchObject({ width: 32, height: 24 });
+
+    await expect(client.add(await fixture('huge.png'), 2)).rejects.toMatchObject({ code: 'too_large' });
+    expect(await png(both)).toEqual(before);
+
+    await client.retain([0]);
+    await expect(png(both)).rejects.toMatchObject({ code: 'invalid_state' });
+    expect(await client.preview(PLAIN, 32)).toMatchObject({ width: 32 });
   });
 
   test('recovers from a real WebAssembly trap', async () => {

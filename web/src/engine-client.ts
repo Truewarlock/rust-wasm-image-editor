@@ -1,5 +1,5 @@
 import type { ExportOptions, ImageInfo, Request, Response } from './protocol';
-import type { EditState } from './state';
+import type { DocumentState } from './state';
 
 export class EngineFailure extends Error {
   readonly code: string;
@@ -29,15 +29,15 @@ interface Pending {
 }
 
 interface WaitingPreview {
-  state: EditState;
+  state: DocumentState;
   maxEdge: number;
   resolve(frame: PreviewFrame | null): void;
   reject(error: unknown): void;
 }
 
 /**
- * Talks to the worker. Opening an image always uses a worker that never held one, because
- * WebAssembly memory can't shrink.
+ * Talks to the worker. Opening a picture always uses a worker that never held one, because
+ * WebAssembly memory can't shrink. Adding an image to the picture keeps the worker.
  */
 export class EngineClient {
   /** Called once per crash, after the worker was replaced. */
@@ -58,17 +58,27 @@ export class EngineClient {
     this.#worker = this.#start();
   }
 
-  /** Transfers `bytes`: the caller can't use them afterwards. */
-  async open(bytes: ArrayBuffer): Promise<ImageInfo> {
+  /** Starts a new picture. Transfers `bytes`: the caller can't use them afterwards. */
+  async open(bytes: ArrayBuffer, source = 0): Promise<ImageInfo> {
     if (this.#workerUsed) this.#replace(new EngineFailure('cancelled', 'Another image was opened'));
     this.#workerUsed = true;
-    const response = await this.#request((id) => ({ type: 'load', id, bytes }), [bytes]);
+    return this.add(bytes, source);
+  }
+
+  /** Decodes one more image for the current picture. Also transfers `bytes`. */
+  async add(bytes: ArrayBuffer, source: number): Promise<ImageInfo> {
+    const response = await this.#request((id) => ({ type: 'load', id, source, bytes }), [bytes]);
     if (response.type !== 'loaded') throw unexpected();
     return response.info;
   }
 
+  /** Frees the memory of all images except these. */
+  async retain(sources: number[]): Promise<void> {
+    await this.#request((id) => ({ type: 'retain', id, sources }));
+  }
+
   /** Resolves to null when a newer state or another image made this preview pointless. */
-  preview(state: EditState, maxEdge: number): Promise<PreviewFrame | null> {
+  preview(state: DocumentState, maxEdge: number): Promise<PreviewFrame | null> {
     return new Promise((resolve, reject) => {
       this.#waiting?.resolve(null);
       this.#waiting = { state, maxEdge, resolve, reject };
@@ -76,7 +86,7 @@ export class EngineClient {
     });
   }
 
-  async export(state: EditState, options: ExportOptions): Promise<ArrayBuffer> {
+  async export(state: DocumentState, options: ExportOptions): Promise<ArrayBuffer> {
     const response = await this.#request((id) => ({ type: 'export', id, state, options }));
     if (response.type !== 'exported') throw unexpected();
     return response.bytes;

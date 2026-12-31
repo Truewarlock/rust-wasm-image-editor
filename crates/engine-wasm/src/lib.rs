@@ -1,5 +1,5 @@
 //! Thin browser wrapper around `engine`. No image logic belongs here.
-use engine::{EditState, EngineError, Limits, Pixels, PreviewSource};
+use engine::{DocumentState, EngineError, Limits, Pixels, Workspace};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -26,13 +26,12 @@ fn js_error(error: EngineError) -> JsValue {
     to_js(&ErrorObject { code: error.code(), message: error.to_string() })
 }
 
-fn read_state(state: JsValue) -> Result<EditState, JsValue> {
-    let state: EditState = serde_wasm_bindgen::from_value(state)
+fn read_state(state: JsValue) -> Result<DocumentState, JsValue> {
+    let state: DocumentState = serde_wasm_bindgen::from_value(state)
         .map_err(|e| js_error(EngineError::InvalidState(e.to_string())))?;
-    state.validate(&Limits::default()).map_err(js_error)?;
     // Lets tests see a real trap. The product is built without this feature.
     #[cfg(feature = "crash-test")]
-    if state.exposure == 1.25 {
+    if state.layers.iter().any(|l| l.edit.exposure == 1.25) {
         panic!("crash test");
     }
     Ok(state)
@@ -62,44 +61,39 @@ impl Frame {
     }
 }
 
+/// The opened images and everything made from them.
 #[wasm_bindgen]
+#[derive(Default)]
 pub struct Editor {
-    original: Pixels,
-    preview_source: Option<PreviewSource>,
-    format: &'static str,
-    warnings: Vec<&'static str>,
+    workspace: Workspace,
 }
 
 #[wasm_bindgen]
 impl Editor {
-    pub fn load(bytes: &[u8]) -> Result<Editor, JsValue> {
-        let decoded = engine::decode(bytes, &Limits::default()).map_err(js_error)?;
-        Ok(Editor {
-            original: decoded.pixels,
-            preview_source: None,
-            format: decoded.format.name(),
-            warnings: decoded.warnings.iter().map(|w| w.code()).collect(),
-        })
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Editor {
+        Editor::default()
     }
 
-    pub fn info(&self) -> JsValue {
-        to_js(&Info {
-            width: self.original.width,
-            height: self.original.height,
-            format: self.format,
-            warnings: self.warnings.clone(),
-        })
+    /// Decodes an image that layers can then use as `source`.
+    pub fn add(&mut self, source: u32, bytes: &[u8]) -> Result<JsValue, JsValue> {
+        let info = self.workspace.add(source, bytes, &Limits::default()).map_err(js_error)?;
+        Ok(to_js(&Info {
+            width: info.width,
+            height: info.height,
+            format: info.format.name(),
+            warnings: info.warnings.iter().map(|w| w.code()).collect(),
+        }))
+    }
+
+    /// Frees every image that isn't listed.
+    pub fn retain(&mut self, sources: &[u32]) {
+        self.workspace.retain(sources);
     }
 
     pub fn preview(&mut self, state: JsValue, max_edge: u32) -> Result<Frame, JsValue> {
         let state = read_state(state)?;
-        if self.preview_source.as_ref().is_none_or(|s| s.max_edge() != max_edge) {
-            self.preview_source = None;
-            self.preview_source =
-                Some(PreviewSource::new(&self.original, max_edge).map_err(js_error)?);
-        }
-        let Some(source) = &self.preview_source else { unreachable!("just created") };
-        let pixels = engine::render_preview(source, &state).map_err(js_error)?;
+        let pixels = self.workspace.preview(&state, max_edge).map_err(js_error)?;
         Ok(Frame { pixels })
     }
 
@@ -110,13 +104,13 @@ impl Editor {
         quality: u8,
         background: u32,
     ) -> Result<Vec<u8>, JsValue> {
-        let pixels = engine::render_full(&self.original, &read_state(state)?).map_err(js_error)?;
+        let pixels = self.workspace.render(&read_state(state)?).map_err(js_error)?;
         let [_, r, g, b] = background.to_be_bytes();
         engine::encode_jpeg(&pixels, quality, [r, g, b]).map_err(js_error)
     }
 
     pub fn export_png(&self, state: JsValue) -> Result<Vec<u8>, JsValue> {
-        let pixels = engine::render_full(&self.original, &read_state(state)?).map_err(js_error)?;
+        let pixels = self.workspace.render(&read_state(state)?).map_err(js_error)?;
         engine::encode_png(&pixels).map_err(js_error)
     }
 }

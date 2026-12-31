@@ -10,6 +10,7 @@
 | 6. Large files and accessibility | done |
 | 7. Delivery | done |
 | 8. Layers: engine | done |
+| 9. Layers: WebAssembly and worker | done |
 
 ## Gate results
 
@@ -65,6 +66,17 @@
 - `make verify`: pass.
 - Blending: at most 1 level from the `f64` version, for opaque and transparent layers at five opacities.
 - Property tests, 1,000 cases each: one layer gives the same bytes as a single image, in previews and exports; random pixels in hidden layers and under boxes give byte-identical PNG and JPEG exports; reused previews equal fresh ones.
+
+### Phase 9
+- All parts of `make verify`: pass.
+- WebAssembly file: 1,167,638 bytes, 462,672 bytes gzipped.
+- Benchmark on the same machine as phase 3, five 12-megapixel-based layers from two images with different blur and sharpening. The older steps stayed the same within a few milliseconds.
+
+| Step | Median |
+|---|---|
+| Preview, moving one of five layers (budget 100 ms) | 26 ms |
+| First preview of five layers | 488 ms (one run) |
+| Export JPEG, five layers | 3.4 s |
 
 ## Decisions and deviations
 

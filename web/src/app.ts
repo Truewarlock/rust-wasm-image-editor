@@ -1,7 +1,7 @@
 import { button, byId, input, withProgress } from './dom';
 import { EngineFailure, type EngineClient } from './engine-client';
 import { ExportDialog } from './export-dialog';
-import { croppedSize, flip, FULL, outputSize, proportional, rotate, turnedSize, withRatio } from './geometry';
+import { croppedSize, flip, FULL, outputSize, proportional, rotate, singleImage, turnedSize, withRatio } from './geometry';
 import { History } from './history';
 import { Overlay } from './overlay';
 import type { ImageInfo } from './protocol';
@@ -37,7 +37,7 @@ export class App {
   constructor(client: EngineClient) {
     this.#client = client;
     client.onCrash = () => this.#crashed();
-    this.#dialog = new ExportDialog(client, (state) => (this.#exported = state));
+    this.#dialog = new ExportDialog(client, () => (this.#exported = this.#history.state));
     this.#overlay = new Overlay(byId('overlay'), {
       change: (index, rect) => this.#change(this.#withRect(index, rect)),
       commit: () => this.#commit(),
@@ -285,7 +285,7 @@ export class App {
     onClick('export', () => {
       this.#history.commit();
       const size = outputSize(state(), this.#info!);
-      this.#dialog.open({ state: state(), size, preferPng: this.#info!.format === 'png' });
+      this.#dialog.open({ state: singleImage(this.#info!, state()), size, preferPng: this.#info!.format === 'png' });
     });
   }
 
@@ -389,7 +389,7 @@ export class App {
     this.#previews++;
     stage.setAttribute('aria-busy', 'true');
     try {
-      const frame = await withProgress('Updating the preview…', this.#client.preview(this.#visibleState(), PREVIEW_EDGE));
+      const frame = await withProgress('Updating the preview…', this.#client.preview(singleImage(this.#info!, this.#visibleState()), PREVIEW_EDGE));
       if (frame) {
         this.#canvas.width = frame.width;
         this.#canvas.height = frame.height;

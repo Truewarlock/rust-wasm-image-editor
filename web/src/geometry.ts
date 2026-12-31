@@ -1,4 +1,4 @@
-import type { EditState, Rect } from './state';
+import type { DocumentState, EditState, Rect } from './state';
 
 export type Size = { width: number; height: number };
 export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
@@ -38,6 +38,16 @@ export function flip(state: EditState, axis: 'h' | 'v'): EditState {
 /** Size after turning, before cropping. */
 export function turnedSize(state: EditState, image: Size): Size {
   return state.quarterTurns % 2 === 1 ? { width: image.height, height: image.width } : { width: image.width, height: image.height };
+}
+
+/** A document with one image, edited as `edit` says. */
+export function singleImage(image: Size, edit: EditState, source = 0): DocumentState {
+  return {
+    canvas: turnedSize(edit, image),
+    layers: [{ id: 0, source, visible: true, opacity: 100, frame: FULL, edit: { ...edit, crop: null, resize: null } }],
+    crop: edit.crop,
+    resize: edit.resize,
+  };
 }
 
 /** Size after cropping, rounded the way the engine does it. */

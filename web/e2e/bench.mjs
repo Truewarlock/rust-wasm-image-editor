@@ -30,8 +30,9 @@ try {
   console.log(`Photo: 4000 x 3000, ${statSync(photo).size} bytes. WebAssembly: ${wasm.length} bytes, ${gzipped} gzipped`);
   console.table(results);
   const colour = results['preview, colour only'].median;
-  if (gzipped > 1_500_000 || colour > 100) {
-    console.error('Over budget: 1.5 MB gzipped, 100 ms per colour preview');
+  const moving = results['preview, moving one of five layers'].median;
+  if (gzipped > 1_500_000 || colour > 100 || moving > 100) {
+    console.error('Over budget: 1.5 MB gzipped, 100 ms per colour preview or layer move');
     process.exitCode = 1;
   }
 } finally {

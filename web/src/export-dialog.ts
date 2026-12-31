@@ -2,12 +2,12 @@ import { button, byId, input, withProgress } from './dom';
 import { EngineFailure, type EngineClient } from './engine-client';
 import type { Size } from './geometry';
 import type { ExportOptions } from './protocol';
-import type { EditState } from './state';
+import type { DocumentState } from './state';
 
 const DEBOUNCE_MS = 150;
 
 export interface ExportJob {
-  state: EditState;
+  state: DocumentState;
   size: Size;
   preferPng: boolean;
 }
@@ -15,7 +15,7 @@ export interface ExportJob {
 /** Shows the real size of the file, then downloads exactly those bytes. */
 export class ExportDialog {
   readonly #client: EngineClient;
-  readonly #onExported: (state: EditState) => void;
+  readonly #onExported: () => void;
   readonly #dialog = byId<HTMLDialogElement>('export-dialog');
   #job: ExportJob | null = null;
   #result: Blob | null = null;
@@ -24,7 +24,7 @@ export class ExportDialog {
   #wanted = 0;
   #encoding = false;
 
-  constructor(client: EngineClient, onExported: (state: EditState) => void) {
+  constructor(client: EngineClient, onExported: () => void) {
     this.#client = client;
     this.#onExported = onExported;
     for (const id of ['format-jpeg', 'format-png', 'quality', 'background']) {
@@ -108,7 +108,7 @@ export class ExportDialog {
     link.download = this.#result.type === 'image/png' ? 'edited.png' : 'edited.jpg';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    this.#onExported(this.#job.state);
+    this.#onExported();
     this.close();
   }
 }
