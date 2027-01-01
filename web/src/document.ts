@@ -74,11 +74,15 @@ export function centredFrame(doc: DocumentState, image: Size): Rect {
   return { x: start(shown.x, shown.w, width, w), y: start(shown.y, shown.h, height, h), w: w / width, h: h / height };
 }
 
-/** The layer's frame at one image pixel per canvas pixel, around the same centre. */
+/** The engine accepts no layer longer than this, in canvas sizes. */
+const MAX_LENGTH = 100;
+
+/** The layer's frame at one image pixel per canvas pixel, or as near as allowed, around the same centre. */
 export function unscaledFrame(doc: DocumentState, layer: Layer, image: Size): Rect {
   const natural = croppedSize(layer.edit, image);
   const { width, height } = doc.canvas;
-  const [w, h] = [natural.width / width, natural.height / height];
+  const scale = Math.min(1, (MAX_LENGTH * width) / natural.width, (MAX_LENGTH * height) / natural.height);
+  const [w, h] = [(natural.width * scale) / width, (natural.height * scale) / height].map((v) => Math.min(v, MAX_LENGTH)) as [number, number];
   const start = (from: number, length: number, own: number, size: number) => Math.round((from + (length - own) / 2) * size) / size;
   return { x: start(layer.frame.x, layer.frame.w, w, width), y: start(layer.frame.y, layer.frame.h, h, height), w, h };
 }

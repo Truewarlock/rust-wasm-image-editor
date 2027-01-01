@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { croppedSize, flip, moveRect, proportional, resizeRect, rotate, withRatio } from '../src/geometry';
+import { croppedSize, flip, FREE_MAX, MAX_PIXELS, moveRect, proportional, proportionalWithin, resizeRect, rotate, withRatio } from '../src/geometry';
 import { History } from '../src/history';
 import { DEFAULT_STATE, type EditState, type Rect } from '../src/state';
 
@@ -90,4 +90,25 @@ test('a drag is one undo step, and only 100 steps are kept', () => {
   }
   expect(steps).toBe(100);
   expect(history.state.exposure).toBe(50);
+});
+
+test('a size that follows a new crop never goes over the limits', () => {
+  expect(proportionalWithin({ width: 400, height: 300 }, 100)).toEqual({ width: 100, height: 75 });
+  for (const [width, height] of [[100, 400], [400, 100], [1, 5000], [5000, 1], [333, 334], [1000, 1]] as const) {
+    for (const wanted of [1, 7000, 10000, 16384]) {
+      const size = proportionalWithin({ width, height }, wanted);
+      expect(size.width).toBeGreaterThanOrEqual(1);
+      expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(16384);
+      expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
+      // Still the same shape, to within rounding.
+      expect(Math.abs(size.height - Math.max(1, (size.width * height) / width))).toBeLessThanOrEqual(height / width + 1);
+    }
+  }
+});
+
+test('resizing a layer that is already very long does not make it jump', () => {
+  const long = { x: -50, y: 0, w: 90, h: 1 };
+  expect(resizeRect(long, 'e', 0, 0, null, 0.01, true)).toEqual(long);
+  expect(resizeRect(long, 'e', 5, 0, null, 0.01, true).w).toBe(90);
+  expect(resizeRect({ ...long, w: 1 }, 'e', 500, 0, null, 0.01, true).w).toBe(FREE_MAX);
 });

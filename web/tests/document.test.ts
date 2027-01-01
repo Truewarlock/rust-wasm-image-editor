@@ -101,3 +101,12 @@ test('a free rectangle may leave the picture but never entirely', () => {
   expectRect(resizeRect(rect, 'se', 1, 1, null, 0.01, true), { x: 0.4, y: 0.4, w: 1.2, h: 1.2 });
   expectRect(resizeRect(rect, 'nw', -0.8, 0, 1, 0.01, true), { x: -0.4, y: -0.4, w: 1, h: 1 });
 });
+
+test('the original size of a huge image on a tiny canvas stays within what the engine accepts', () => {
+  const tiny = initialDocument({ width: 32, height: 24 });
+  for (const image of [{ width: 4000, height: 3000 }, { width: 16384, height: 20 }, { width: 20, height: 16384 }]) {
+    const frame = unscaledFrame(tiny, layer(1, { frame: centredFrame(tiny, image) }), image);
+    for (const v of Object.values(frame)) expect(Math.abs(v)).toBeLessThanOrEqual(100);
+    expect((frame.w * 32) / (frame.h * 24)).toBeCloseTo(image.width / image.height, 6);
+  }
+});

@@ -5,7 +5,7 @@ import {
 import { button, byId, input, withProgress } from './dom';
 import { EngineFailure, type EngineClient } from './engine-client';
 import { ExportDialog } from './export-dialog';
-import { flip, FREE_MAX, FULL, moveFree, proportional, turnedSize, withRatio, type Size } from './geometry';
+import { flip, FREE_MAX, FULL, MAX_PIXELS, moveFree, proportional, proportionalWithin, turnedSize, withRatio, type Size } from './geometry';
 import { History } from './history';
 import { layerName, LayersPanel } from './layers-panel';
 import { Overlay } from './overlay';
@@ -59,7 +59,7 @@ export class App {
   constructor(client: EngineClient) {
     this.#client = client;
     client.onCrash = () => this.#crashed();
-    this.#dialog = new ExportDialog(client, () => (this.#exported = this.#history.state));
+    this.#dialog = new ExportDialog(client, (state) => (this.#exported = state));
     this.#overlay = new Overlay(byId('overlay'), {
       change: (index, rect) => this.#changeRect(index, rect),
       commit: () => this.#commit(),
@@ -148,9 +148,9 @@ export class App {
     byId('notice').hidden = true;
     const result = await this.#load(new Map([[0, file]]));
     if (typeof result === 'string') {
-      // Opening replaced the worker, so bring the previous picture back, edits included.
-      if (this.#sources.size > 0) await this.#load(this.#files());
-      this.#notify(result);
+      // If opening replaced the worker, bring the previous picture back, edits included.
+      if (this.#sources.size > 0 && !this.#loaded) await this.#load(this.#files());
+      this.#notify(result, this.#sources.size > 0 && !this.#loaded);
       this.#render();
       return;
     }
@@ -192,6 +192,8 @@ export class App {
     if ([...files.values()].some((file) => file.size > MAX_FILE_BYTES)) return TOO_LARGE;
     this.#opening = true;
     this.#loaded = false;
+    // An export now would apply the old edits to the new image.
+    this.#renderControls();
     const work = async () => {
       const result = new Map<number, Source>();
       for (const [id, file] of files) {
@@ -232,9 +234,18 @@ export class App {
     this.#opening = true;
     this.#renderControls();
     try {
-      const work = file.arrayBuffer().then((bytes) => this.#client.add(bytes, source));
+      const work = file.arrayBuffer().then((bytes) => {
+        // After a crash the new worker holds none of the other images.
+        if (!this.#loaded) throw new EngineFailure('crashed', 'The image engine stopped unexpectedly');
+        return this.#client.add(bytes, source);
+      });
       const info = await withProgress('Adding the image…', work);
       this.#sources.set(source, { file, info });
+      // Duplicating or redoing may have used the last place meanwhile.
+      if (this.#history.state.layers.length >= MAX_LAYERS) {
+        this.#notify(`A picture can have at most ${MAX_LAYERS} layers.`);
+        return;
+      }
       const frame = centredFrame(this.#history.state, info);
       this.#addLayer({ id: this.#nextLayer++, source, visible: true, opacity: 100, frame, edit: DEFAULT_STATE });
       this.#warn(info);
@@ -245,15 +256,16 @@ export class App {
       this.#notify(openingError(error), crashed);
     } finally {
       this.#opening = false;
+      this.#freeSources();
       this.#renderControls();
     }
   }
 
   #crashed(): void {
-    // While opening, #load reports the failure instead.
-    if (this.#opening) return;
     this.#loaded = false;
     this.#dialog.close();
+    // While opening or adding an image, that reports the failure instead.
+    if (this.#opening) return;
     this.#notify('The image engine stopped unexpectedly. Your edits are kept.', true);
     this.#renderControls();
   }
@@ -513,7 +525,7 @@ export class App {
     const next = { ...state, crop: isFull ? null : rect };
     if (!next.resize || !input('keep-shape').checked) return next;
     // Keep the chosen width, and let the height follow the new shape.
-    return { ...next, resize: proportional(croppedCanvas(next), { width: next.resize.width }) };
+    return { ...next, resize: proportionalWithin(croppedCanvas(next), next.resize.width) };
   }
 
   #removeRedaction(index: number): void {
@@ -546,10 +558,12 @@ export class App {
     if (this.#tool === 'move') {
       if (field === 'x') return moveFree(rect, value - rect.x, 0, min);
       if (field === 'y') return moveFree(rect, 0, value - rect.y, min);
-      const length = clamp(value, min, FREE_MAX);
       const ratio = this.#ratio();
-      if (ratio === null) return { ...rect, [field]: length };
-      return field === 'w' ? { ...rect, w: length, h: length / ratio } : { ...rect, h: length, w: length * ratio };
+      if (ratio === null) return { ...rect, [field]: clamp(value, min, Math.max(FREE_MAX, rect[field])) };
+      const max = Math.max(FREE_MAX, rect.w, rect.h);
+      const length = Math.max(value, min);
+      const w = Math.min(field === 'w' ? length : length * ratio, max, max * ratio);
+      return { ...rect, w, h: w / ratio };
     }
     if (field === 'x') return { ...rect, x: clamp(value, 0, 1 - rect.w) };
     if (field === 'y') return { ...rect, y: clamp(value, 0, 1 - rect.h) };
@@ -568,7 +582,7 @@ export class App {
       const size = input('keep-shape').checked
         ? proportional(natural, { [side]: value })
         : { ...documentSize(state), [side]: value };
-      if (size.width * size.height > 50_000_000) {
+      if (size.width * size.height > MAX_PIXELS) {
         this.#notify('That size is over 50 megapixels.');
       } else {
         const isNatural = size.width === natural.width && size.height === natural.height;

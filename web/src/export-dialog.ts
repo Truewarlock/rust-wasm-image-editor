@@ -15,7 +15,7 @@ export interface ExportJob {
 /** Shows the real size of the file, then downloads exactly those bytes. */
 export class ExportDialog {
   readonly #client: EngineClient;
-  readonly #onExported: () => void;
+  readonly #onExported: (state: DocumentState) => void;
   readonly #dialog = byId<HTMLDialogElement>('export-dialog');
   #job: ExportJob | null = null;
   #result: Blob | null = null;
@@ -24,7 +24,7 @@ export class ExportDialog {
   #wanted = 0;
   #encoding = false;
 
-  constructor(client: EngineClient, onExported: () => void) {
+  constructor(client: EngineClient, onExported: (state: DocumentState) => void) {
     this.#client = client;
     this.#onExported = onExported;
     for (const id of ['format-jpeg', 'format-png', 'quality', 'background']) {
@@ -108,7 +108,7 @@ export class ExportDialog {
     link.download = this.#result.type === 'image/png' ? 'edited.png' : 'edited.jpg';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    this.#onExported();
+    this.#onExported(this.#job.state);
     this.close();
   }
 }

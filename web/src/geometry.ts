@@ -74,12 +74,26 @@ export function outputSize(state: EditState, image: Size): Size {
   return state.resize ?? croppedSize(state, image);
 }
 
+/** Most pixels a file can have. */
+export const MAX_PIXELS = 50_000_000;
+const MAX_SIDE = 16384;
+
 /** Other side for a given width or height, keeping the shape of `size`. */
 export function proportional(size: Size, known: Partial<Size>): Size {
-  const side = (v: number) => clamp(Math.round(v), 1, 16384);
+  const side = (v: number) => clamp(Math.round(v), 1, MAX_SIDE);
   return known.width !== undefined
     ? { width: known.width, height: side((known.width * size.height) / size.width) }
     : { width: side((known.height! * size.width) / size.height), height: known.height! };
+}
+
+/** The size with this width and the shape of `size`, or the largest one allowed if that is too big. */
+export function proportionalWithin(size: Size, width: number): Size {
+  const ratio = size.width / size.height;
+  let w = Math.max(1, Math.floor(Math.min(width, MAX_SIDE * ratio, Math.sqrt(MAX_PIXELS * ratio))));
+  let result = proportional(size, { width: w });
+  // Rounding the height up can still go just over the limit.
+  while (w > 1 && result.width * result.height > MAX_PIXELS) result = proportional(size, { width: --w });
+  return result;
 }
 
 export function moveRect(rect: Rect, dx: number, dy: number): Rect {
@@ -91,7 +105,7 @@ export function moveFree(rect: Rect, dx: number, dy: number, min: number): Rect 
   return { ...rect, x: clamp(rect.x + dx, min - rect.w, 1 - min), y: clamp(rect.y + dy, min - rect.h, 1 - min) };
 }
 
-/** Longest side of a rectangle that may leave the picture. */
+/** Longest side that a rectangle that may leave the picture can be given. One that is already longer may stay so. */
 export const FREE_MAX = 20;
 
 /**
@@ -104,8 +118,8 @@ export function resizeRect(rect: Rect, handle: Handle, dx: number, dy: number, r
   const bottom = rect.y + rect.h;
   let w = rect.w + (east ? dx : west ? -dx : 0);
   let h = rect.h + (south ? dy : north ? -dy : 0);
-  const maxW = free ? FREE_MAX : west ? right : 1 - rect.x;
-  const maxH = free ? FREE_MAX : north ? bottom : 1 - rect.y;
+  const maxW = free ? Math.max(FREE_MAX, rect.w) : west ? right : 1 - rect.x;
+  const maxH = free ? Math.max(FREE_MAX, rect.h) : north ? bottom : 1 - rect.y;
   if (ratio !== null) {
     if (!east && !west) w = h * ratio;
     else if (!north && !south) h = w / ratio;

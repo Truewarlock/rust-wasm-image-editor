@@ -91,6 +91,16 @@
 - Adding and removing 12 images of 12 megapixels: WebAssembly memory stayed at 175 MB.
 - Not tested: 100 megapixels in Firefox and Safari, or on devices with little memory.
 
+### Fixes after phase 11
+- Fixed, each with a browser test that fails on the old code:
+  - Export stayed enabled while another image was opening, and could apply the old edits to the new image.
+  - A layer added while the export dialog was open counted as exported, so closing the page gave no warning.
+  - Typing a layer's size could make its other side longer than the engine accepts. "Original layer size" had the same problem with a large image on a tiny canvas (unit test).
+  - Cropping with a chosen output size and "Keep proportions" could ask for more than 50 megapixels.
+  - An image that finished opening after the last free place was taken became layer 21.
+- Fixed without a test of their own: a crash while an added image's file is being read, and no offer to reopen when the previous picture can't be restored.
+- In a clean clone with these changes, all parts of `make verify` pass, and all browser tests passed three times in a row: 117 passed and 2 skipped each time. As in phase 11, they ran as one process per browser side by side with 3 workers each, then the large-file tests alone. The clone reused its Rust build from the same Rust code.
+
 ## Decisions and deviations
 
 - Layers were first excluded by `AGENTS.md`; section 13 was added at the owner's request.
@@ -99,6 +109,8 @@
 - Blur doesn't spread beyond a layer's frame: edges are clamped, as for a single image.
 - Dragging moves the selected layer; a click without dragging selects the topmost layer under the pointer, by its frame.
 - Layers have fixed names ("Background", "Layer 1"), not file names.
+- "Original layer size" stops at 100 times the canvas, the most the engine accepts.
+- When a crop would take the chosen size over the limits, the width shrinks too.
 - "Copy area" leaves the original in place. Boxes that reach into the area are copied along.
 - Drawing a redaction box on a faint layer sets its opacity to 100% in the same undo step.
 - While a tool is active, layers are shown on the whole canvas, as was already the case for crop and redaction.

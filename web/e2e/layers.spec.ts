@@ -278,3 +278,83 @@ test('layers work with only the keyboard', async ({ page }) => {
   await expect(layerButton(page, 'Background')).toBeFocused();
   expect(await names(page)).toEqual(['Background']);
 });
+
+test('a layer stays usable at extreme sizes', async ({ page }) => {
+  await openFile(page, fixturePath('plain.png'));
+  await addImage(page, photoPath(4000, 3000, 1));
+  // 200 to 1 in canvas fractions, so that typing one side could make the other one far too long.
+  await page.uncheck('#layer-keep-shape');
+  await typeInto(page, 'rect-h', 2);
+  await page.check('#layer-keep-shape');
+  await typeInto(page, 'rect-h', 2000);
+  await settled(page);
+  await expect(page.locator('#rect-w')).toHaveValue('2000');
+  await expect(page.locator('#notice')).toBeHidden();
+  await exported(page);
+});
+
+test('cropping with a chosen size never makes the file too large', async ({ page }) => {
+  await openFile(page, fixturePath('plain.png'));
+  await typeInto(page, 'width', 7000);
+  await page.click('#tool-crop');
+  await typeInto(page, 'rect-w', 10);
+  await settled(page);
+  await expect(page.locator('#notice')).toBeHidden();
+  const [width, height] = await Promise.all(['#width', '#height'].map(async (id) => Number(await page.inputValue(id))));
+  expect(width! * height!).toBeLessThanOrEqual(50_000_000);
+  expect(height).toBeLessThanOrEqual(16384);
+});
+
+test('nothing can be exported while another image is opening', async ({ page }) => {
+  await openFile(page, fixturePath('plain.png'));
+  // Read in the page, because opening can be over before the test could look.
+  const states = await page.evaluate(async () => {
+    const button = document.querySelector<HTMLButtonElement>('#export')!;
+    const input = document.querySelector<HTMLInputElement>('#file')!;
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array([1, 2, 3])], 'broken.png'));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change'));
+    const during = button.disabled;
+    while (document.querySelector<HTMLElement>('#notice')!.hidden) await new Promise((resolve) => setTimeout(resolve, 5));
+    return { during, after: button.disabled };
+  });
+  expect(states).toEqual({ during: true, after: false });
+});
+
+/** Keeps files from being read until `release-file` is dispatched. */
+async function holdFiles(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise((resolve) => addEventListener('release-file', resolve, { once: true }));
+      return read.call(this);
+    };
+  });
+}
+
+test('a layer added while the export dialog is open still counts as unexported', async ({ page }) => {
+  await openFile(page, fixturePath('plain.png'));
+  await holdFiles(page);
+  await page.setInputFiles('#layer-file', fixturePath('gps.jpg'));
+  await page.click('#export');
+  await expect(page.locator('#download')).toBeEnabled();
+  await page.evaluate(() => dispatchEvent(new Event('release-file')));
+  await expect(page.locator('#layers li')).toHaveCount(2);
+  await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+  const warns = await page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(warns).toBe(true);
+});
+
+test('an image that arrives when the picture is full is not added', async ({ page }) => {
+  await openFile(page, fixturePath('plain.png'));
+  for (let i = 0; i < 18; i++) await page.click('#layer-duplicate');
+  await holdFiles(page);
+  await page.setInputFiles('#layer-file', fixturePath('gps.jpg'));
+  await page.click('#layer-duplicate');
+  await expect(page.locator('#layers li')).toHaveCount(20);
+  await page.evaluate(() => dispatchEvent(new Event('release-file')));
+  await expect(page.locator('#notice-text')).toHaveText(/at most 20 layers/);
+  await expect(page.locator('#layers li')).toHaveCount(20);
+  await exported(page);
+});
